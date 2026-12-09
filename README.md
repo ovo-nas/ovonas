@@ -62,7 +62,10 @@ ovoNAS 由 **多个独立仓库** 组成，超项目只负责组合、文档与�
 | 审计 | 已完成 | Core 写 SQLite；Helper 写 JSON Lines，`AuditId` 双写关联 |
 | Web UI 最小闭环 | 已完成 | 登录页、系统信息页、API 客户端；lockfile 与 PAM 实现待补 |
 | systemd / socket activation / tmpfiles / PAM | 已完成 | `deploy/` 含 unit、socket、tmpfiles、PAM service、安装/卸载脚本 |
-| `ovocli` | 已完成 | `status` / `system` / `tasks` / `reauth` / `login`，每次调用提示 sudo 密码 |
+| `ovocli` | 已完成 | `status` / `system` / `tasks` / `storage` / `files` / `apps` / `services` / `users` / `audit` / `deps` / `doctor` |
+| P1 基础管理 | 已完成 | 用户与组、系统指标、网络、服务状态、依赖检查、审计查询、设置读写 |
+| 存储执行层 | 待开始 | 纯逻辑与计划已就绪（126 测试），Helper 高危 RPC + Task 执行器待接 |
+| 文件 / 共享 / 应用 | 待开始 | 文件访问、Samba/NFS/WebDAV、Docker/Catalog 属于下一波 |
 
 P0 仍在并行开发，上表会随提交变化；以仓库当前代码与 CI 结果为准。
 
