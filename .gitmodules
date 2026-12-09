@@ -1,0 +1,28 @@
+[submodule "crates/ovonas-common"]
+	path = crates/ovonas-common
+	url = https://github.com/ovo-nas/ovonas-common.git
+	branch = main
+[submodule "crates/ovonas-rpc"]
+	path = crates/ovonas-rpc
+	url = https://github.com/ovo-nas/ovonas-rpc.git
+	branch = main
+[submodule "crates/ovonas-core"]
+	path = crates/ovonas-core
+	url = https://github.com/ovo-nas/ovonas-core.git
+	branch = main
+[submodule "crates/ovonas-helper"]
+	path = crates/ovonas-helper
+	url = https://github.com/ovo-nas/ovonas-helper.git
+	branch = main
+[submodule "crates/ovonas-cli"]
+	path = crates/ovonas-cli
+	url = https://github.com/ovo-nas/ovonas-cli.git
+	branch = main
+[submodule "crates/ovonas-storage"]
+	path = crates/ovonas-storage
+	url = https://github.com/ovo-nas/ovonas-storage.git
+	branch = main
+[submodule "web"]
+	path = web
+	url = https://github.com/ovo-nas/ovonas-web.git
+	branch = main
