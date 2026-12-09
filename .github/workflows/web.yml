@@ -8,11 +8,13 @@ on:
   push:
     branches: [main]
     paths:
+      - "web"
       - "web/**"
       - ".github/workflows/web.yml"
   pull_request:
     branches: [main]
     paths:
+      - "web"
       - "web/**"
       - ".github/workflows/web.yml"
   workflow_dispatch:
