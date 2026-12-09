@@ -31,6 +31,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 部件是子模块，集成验证必须递归检出
+          submodules: recursive
 
       # P0 阶段 web/ 可能还没有 package.json；此时给出 notice 并跳过，
       # 而不是让整个 PR 因“前端不存在”变红。

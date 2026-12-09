@@ -26,36 +26,41 @@
 
 ## 仓库结构
 
-| 路径 | 内容 | 说明 |
-|---|---|---|
-| `crates/common` | 共享契约 | 配置、错误模型、RPC 消息、任务/审计/权限类型；不依赖任何业务 crate |
-| `crates/rpc` | Core ↔ Helper 传输层 | Unix socket、`SO_PEERCRED`、长度前缀帧、PAM 转发、一次性票据 |
-| `crates/core` | 非特权服务 | API server、会话、RBAC、业务编排、Task Manager、Web 静态托管 |
-| `crates/helper` | root 特权服务 | 白名单 RPC、设备安全策略、文件访问、审计（不依赖 `core`） |
-| `crates/cli` | `ovocli` | 只通过 Core 的 `/api/v1` 访问业务 |
-| `crates/storage` | 存储纯逻辑 | 设备发现、文件系统、挂载计划、系统盘判定；不直接执行特权命令 |
-| `web/` | 前端源码 | React + TypeScript + Vite，构建产物随 Core 发布 |
-| `deploy/` | 部署资产 | systemd units、socket activation、tmpfiles.d、PAM service、安装脚本 |
-| `docs/` | 文档 | 架构审查与 ADR |
-| `ovonas.md` | 总规格 | 产品边界与已定契约 |
+ovoNAS 由 **多个独立仓库** 组成，超项目只负责组合、文档与部署（ADR-0018）：
+
+| 路径 | 仓库 | 内容 | 说明 |
+|---|---|---|---|
+| `crates/ovonas-common` | `ovo-nas/ovonas-common` | 共享契约 | 配置、错误模型、RPC 消息、任务/审计/权限类型；不依赖任何业务 crate |
+| `crates/ovonas-rpc` | `ovo-nas/ovonas-rpc` | Core ↔ Helper 传输层 | Unix socket、`SO_PEERCRED`、长度前缀帧、PAM 转发、一次性票据 |
+| `crates/ovonas-core` | `ovo-nas/ovonas-core` | 非特权服务 | API server、会话、RBAC、业务编排、Task Manager、Web 静态托管 |
+| `crates/ovonas-helper` | `ovo-nas/ovonas-helper` | root 特权服务 | 白名单 RPC、设备安全策略、文件访问、审计（不依赖 `core`） |
+| `crates/ovonas-cli` | `ovo-nas/ovonas-cli` | `ovocli` | 只通过 Core 的 `/api/v1` 访问业务 |
+| `crates/ovonas-storage` | `ovo-nas/ovonas-storage` | 存储纯逻辑 | 设备发现、文件系统、挂载计划、系统盘判定；不直接执行特权命令 |
+| `web/` | `ovo-nas/ovonas-web` | 前端源码 | React + TypeScript + Vite，构建产物随 Core 发布 |
+| `deploy/` | 超项目 | 部署资产 | systemd units、socket activation、tmpfiles.d、PAM service、安装脚本 |
+| `docs/` | 超项目 | 文档 | 架构审查与 ADR |
+| `ovonas.md` | 超项目 | 总规格 | 产品边界与已定契约 |
 
 二进制名：`ovonas-core`、`ovonas-helper`、`ovocli`。
+`crates/*` 与 `web/` 是 Git submodule；超项目的 `Cargo.toml` 只是一个便于本地
+一次性构建全部 Rust 部件的 workspace，**不是发布物**。
 
 ## 当前状态（P0）
 
 | 项目 | 状态 | 备注 |
 |---|---|---|
-| Cargo workspace + CI 骨架 | 已完成 | `fmt` / `clippy` / `test` / x86_64+aarch64 四类 job |
+| 多仓库布局 + 子模块 | 已完成 | 6 个 crate + web 各自独立仓库，均打 `v0.1.0` |
+| Cargo workspace + CI | 已完成 | 超项目集成 CI + 各子仓库独立 CI |
 | `common` 契约 | 已完成 | 配置、错误码、RPC 消息、任务状态机、审计、RBAC 矩阵 |
-| `rpc` 传输层 | 已完成 | 帧、`SO_PEERCRED`、HMAC 票据；PAM 生产实现待独立 crate（当前 fail-closed） |
-| `helper` 白名单 | 基本完成 | `Ping` / `GetSystemInfo` / `VerifyPassword` / `ConsumeTicket` + 审计落盘 |
-| `core` 模块 | 进行中 | 数据库、会话、任务、审计模块已落地；二进制入口与 HTTP 路由仍在收尾 |
-| Task Manager 持久化 | 进行中 | 状态机与表结构已定义，调度与 SSE 待接 |
-| SQLite 迁移与升级备份钩子 | 进行中 | `migrations/0001_init.sql` 已入库，升级前备份流程待补 |
-| 审计双写 | 部分完成 | Core 与 Helper 均有写入模块，跨进程 `AuditId` 关联待端到端验证 |
-| Web UI 最小闭环 | 进行中 | 登录页、系统信息页、API 客户端脚手架已就位，lockfile 待提交 |
-| systemd / socket activation / tmpfiles / PAM | 初版完成 | `deploy/` 已有 unit、socket 与 `pam.d/ovonas`，安装脚本待写 |
-| `ovocli` | 待开始 | 入口尚未实现 |
+| `rpc` 传输层 | 已完成 | 帧、`SO_PEERCRED`、HMAC 票据、systemd socket activation |
+| `helper` 白名单 | 已完成 | `Ping` / `GetSystemInfo` / `VerifyPassword` / `ConsumeTicket` + 审计落盘 |
+| `core` API | 已完成 | 登录/登出/会话、RBAC、任务列表与 SSE、审计、OpenAPI、SPA 托管 |
+| Task Manager 持久化 | 已完成 | 状态机、重启恢复、目标互斥；执行器留待 P2 |
+| SQLite 迁移与升级备份 | 已完成 | `VACUUM INTO` + 7 份保留 |
+| 审计 | 已完成 | Core 写 SQLite；Helper 写 JSON Lines，`AuditId` 双写关联 |
+| Web UI 最小闭环 | 已完成 | 登录页、系统信息页、API 客户端；lockfile 与 PAM 实现待补 |
+| systemd / socket activation / tmpfiles / PAM | 已完成 | `deploy/` 含 unit、socket、tmpfiles、PAM service、安装/卸载脚本 |
+| `ovocli` | 已完成 | `status` / `system` / `tasks` / `reauth` / `login`，每次调用提示 sudo 密码 |
 
 P0 仍在并行开发，上表会随提交变化；以仓库当前代码与 CI 结果为准。
 
@@ -71,6 +76,17 @@ NOPASSWD 用户不能绕过重新认证、重启后能看到任务、所有请�
 - Node.js 22（仅前端；Core 运行不需要 Node）
 - Linux（Helper 的特权路径只能在 Linux 上验证）
 
+### 检出
+
+```bash
+git clone --recurse-submodules git@github.com:ovo-nas/ovonas.git
+# 已有工作区补子模块：
+git submodule update --init --recursive
+```
+
+每个部件也可以单独 clone（见各仓库 README），但跨仓库构建需要把它们放在同一父目录下、
+保持 `ovonas-*` 的目录名，因为内部依赖是 `path = "../ovonas-common"` 形式。
+
 ### 常用命令
 
 ```bash
@@ -80,9 +96,18 @@ cargo test --workspace --all-targets
 cargo check --workspace
 ```
 
-> P0 仍在并行开发：部分 crate 的二进制入口可能尚未落地，`--workspace` 全量构建
-> 会报 `main function not found`，这是预期状态，不是环境问题。可先用
-> `cargo test -p ovonas-common -p ovonas-rpc -p ovonas-helper` 验证已完成部分。
+只改一个部件时，进入该子仓库执行同样的 `fmt` / `clippy` / `test` 即可；
+它的 CI 会把依赖仓库并列检出。
+
+### 多仓库协作
+
+- 跨仓库改动：先在被依赖仓库合并并打 tag（当前基线 `v0.1.0`），再更新依赖方的
+  `path`/`tag`，最后在超项目更新子模块指针（`git submodule update --remote` 或手动提交）。
+- 子模块指针更新是**独立提交**，便于审计"集成验证用的是哪一版部件"。
+- 尚无网络时，可用本地裸仓库：
+  `tools/link-local-remotes.sh` 指向 `~/.local/share/ovo-nas-remotes`。
+- 推送到 GitHub 组织：`tools/publish-repos.sh`（需 `gh auth login`）。
+- 发布签名密钥与 catalog 签名密钥分开（§19-15），各仓库 tag 必须签名。
 
 ### 本地跑 Helper（dev-auth）
 

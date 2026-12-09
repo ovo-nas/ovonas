@@ -56,5 +56,5 @@ CLI 的身份同样未定：它与 Web 共用后端，但若使用长期 token�
 
 ## 参考
 
-- `crates/cli`（`ovocli` 入口）
+- `crates/ovonas-cli`（`ovocli` 入口）
 - `deploy/systemd/`（unit 命名）

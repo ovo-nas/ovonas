@@ -48,5 +48,5 @@ pool 记录、应用登记），但要求：
 
 ## 参考
 
-- `crates/common/src/config.rs`（`DatabaseConfig`）
+- `crates/ovonas-common/src/config.rs`（`DatabaseConfig`）
 - `Cargo.toml`（`sqlx` features：`runtime-tokio`、`sqlite`、`migrate`、`macros`）

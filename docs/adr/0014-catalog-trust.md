@@ -52,4 +52,4 @@
 ## 参考
 
 - `ovonas.md` §8.3、§19-12
-- 将来的 `crates/core` catalog 模块
+- 将来的 `crates/ovonas-core` catalog 模块

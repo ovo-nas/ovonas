@@ -47,5 +47,5 @@ Web UI、`ovocli` 与将来的第三方客户端必须共用同一套业务 API�
 
 ## 参考
 
-- `crates/common/src/error.rs`（`codes`）
-- `crates/common/src/lib.rs`（`API_PREFIX`）
+- `crates/ovonas-common/src/error.rs`（`codes`）
+- `crates/ovonas-common/src/lib.rs`（`API_PREFIX`）

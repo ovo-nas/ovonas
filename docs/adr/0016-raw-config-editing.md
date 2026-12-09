@@ -55,4 +55,4 @@
 ## 参考
 
 - `ovonas.md` §21.4
-- `crates/common/src/config.rs`（管理段结构）
+- `crates/ovonas-common/src/config.rs`（管理段结构）

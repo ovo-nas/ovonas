@@ -53,5 +53,5 @@ queued ──► running ──► succeeded | failed | cancelled | interrupted
 
 ## 参考
 
-- `crates/common/src/task.rs`（状态机与迁移校验）
-- `crates/common/src/audit.rs`（`AuditId` 关联）
+- `crates/ovonas-common/src/task.rs`（状态机与迁移校验）
+- `crates/ovonas-common/src/audit.rs`（`AuditId` 关联）

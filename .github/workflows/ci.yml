@@ -32,6 +32,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 部件是子模块，集成验证必须递归检出
+          submodules: recursive
       - name: 安装工具链（读取 rust-toolchain.toml）
         run: rustup show
       - name: 检查格式
@@ -43,6 +46,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 部件是子模块，集成验证必须递归检出
+          submodules: recursive
       - name: 安装工具链（读取 rust-toolchain.toml）
         run: rustup show
       # rust-cache 缓存 ~/.cargo/registry、~/.cargo/git 与 target/，
@@ -59,6 +65,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 部件是子模块，集成验证必须递归检出
+          submodules: recursive
       - name: 安装工具链（读取 rust-toolchain.toml）
         run: rustup show
       # 覆盖 ~/.cargo 与 target/：依赖编译是这条流水线的主要耗时。
@@ -88,6 +97,9 @@ jobs:
             note: ARM NAS 发布目标
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 部件是子模块，集成验证必须递归检出
+          submodules: recursive
       - name: 说明
         run: echo "构建 ${{ matrix.target }} —— ${{ matrix.note }}"
       - uses: Swatinem/rust-cache@v2

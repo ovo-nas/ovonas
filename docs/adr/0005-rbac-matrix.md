@@ -59,4 +59,4 @@
 
 ## 参考
 
-- `crates/common/src/auth.rs`（`Role`、`Permission`、`Scope`、`allows`）
+- `crates/ovonas-common/src/auth.rs`（`Role`、`Permission`、`Scope`、`allows`）

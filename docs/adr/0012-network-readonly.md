@@ -47,4 +47,4 @@ NAS 通常没有显示器，管理员通过 Web UI 从局域网或 VPN 访问。
 ## 参考
 
 - `ovonas.md` §19-8
-- `crates/common/src/error.rs`（`auth.reauth_required`）
+- `crates/ovonas-common/src/error.rs`（`auth.reauth_required`）

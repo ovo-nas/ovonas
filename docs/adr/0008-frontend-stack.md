@@ -44,4 +44,4 @@ NAS 上不应该为了跑 UI 而常驻 Node 进程：Node 运行时、依赖树�
 ## 参考
 
 - `web/`（源码与构建配置）
-- `crates/common/src/config.rs`（`WebConfig.dist_dir`、`dev_origins`）
+- `crates/ovonas-common/src/config.rs`（`WebConfig.dist_dir`、`dev_origins`）

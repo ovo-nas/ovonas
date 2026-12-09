@@ -15,6 +15,18 @@
 - Node.js 22（仅前端）。
 - 前端与 Core 的联调方式见 `README.md`。
 
+## 仓库结构
+
+ovoNAS 采用多仓库布局（ADR-0018）：
+
+- 超项目 `ovo-nas/ovonas`：`docs/`、`deploy/`、`ovonas.md` 与本地 workspace 清单；
+- 部件仓库 `ovo-nas/ovonas-{common,rpc,core,helper,cli,storage}` 与 `ovo-nas/ovonas-web`，
+  以 Git submodule 挂在超项目下；
+- 每个部件自包含，内部依赖写成 `path = "../ovonas-common"`，因此本地必须并列检出；
+- 跨仓库改动遵循「被依赖仓库先合并并打 tag → 依赖方更新 → 超项目更新子模块指针」。
+
+只改一个部件时，在该子仓库内执行下面的检查即可；CI 会自动并列检出依赖仓库。
+
 ## 依赖规则（不可协商）
 
 | 规则 | 原因 |
@@ -26,8 +38,8 @@
 | 业务模块不反向依赖 `core` | 用 trait 注入能力，避免循环依赖 |
 | `storage` 只做纯逻辑 | 它同时被 Core 与 Helper 使用，不能有副作用 |
 
-新增跨进程数据结构时，**先**放进 `crates/common`，再在两侧使用。
-需要新的 crate 时，先写 ADR 说明边界，不要直接加进 workspace。
+新增跨进程数据结构时，**先**放进 `ovonas-common`（`crates/ovonas-common`），再在两侧使用。
+需要新的 crate 时，先写 ADR 说明边界，并新建独立仓库，不要塞进已有部件。
 
 ## 提交规范
 
@@ -63,7 +75,7 @@ cargo test --workspace --all-targets
 
 ## 代码约束
 
-- **禁止 `unsafe`**：workspace 已设 `unsafe_code = "forbid"`。
+- **禁止 `unsafe`**：各仓库的 lint 已设 `unsafe_code = "forbid"`（子仓库同样继承这条规则）。
   确需 FFI（例如 PAM 绑定）时，单独建 crate、单独评审、单独 ADR，不得就地放开。
 - **禁止 panic 处理用户输入**：解析、路径、RPC 帧一律返回结构化错误；
   Helper 侧任何 panic 都等于拒绝服务。

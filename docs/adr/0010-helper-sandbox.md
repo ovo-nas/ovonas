@@ -61,4 +61,4 @@ Helper 以 root 运行，直觉上应该尽量收紧沙箱（`ProtectSystem=stri
 ## 参考
 
 - `deploy/systemd/`（unit 与 socket 模板）
-- `crates/common/src/config.rs`（`StorageConfig.strict_pool_root`）
+- `crates/ovonas-common/src/config.rs`（`StorageConfig.strict_pool_root`）

@@ -59,4 +59,4 @@
 ## 参考
 
 - `ovonas.md` §4.6、§21.3
-- `crates/storage`（设备发现与安全判定，纯逻辑）
+- `crates/ovonas-storage`（设备发现与安全判定，纯逻辑）

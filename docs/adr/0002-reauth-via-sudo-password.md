@@ -54,5 +54,5 @@ PAM service 文件由安装脚本按发行版生成；当前代码在未启用 P
 
 ## 参考
 
-- `crates/rpc/src/pam.rs`、`crates/rpc/src/ticket.rs`
+- `crates/ovonas-rpc/src/pam.rs`、`crates/ovonas-rpc/src/ticket.rs`
 - `deploy/pam.d/ovonas`（安装脚本生成）

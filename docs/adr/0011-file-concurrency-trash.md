@@ -54,4 +54,4 @@
 ## 参考
 
 - `ovonas.md` §21.2
-- `crates/helper`（文件能力与锁表）
+- `crates/ovonas-helper`（文件能力与锁表）

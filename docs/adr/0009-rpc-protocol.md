@@ -47,6 +47,6 @@ Core 与 Helper 是两个独立进程、两个信任域，通过 `/run/ovonas/he
 
 ## 参考
 
-- `crates/common/src/rpc.rs`（消息定义与 envelope）
-- `crates/rpc/src/frame.rs`（`MAX_FRAME_BYTES`、读写帧）
-- `crates/rpc/src/peer.rs`（`SO_PEERCRED`）
+- `crates/ovonas-common/src/rpc.rs`（消息定义与 envelope）
+- `crates/ovonas-rpc/src/frame.rs`（`MAX_FRAME_BYTES`、读写帧）
+- `crates/ovonas-rpc/src/peer.rs`（`SO_PEERCRED`）

@@ -49,4 +49,4 @@ WebDAV 若在 Core 内自行实现，也会复制出第二套权限判断，最�
 ## 参考
 
 - `ovonas.md` §21.2
-- 相关实现：`crates/helper`（文件能力）、`crates/common/src/rpc.rs`（请求类型）
+- 相关实现：`crates/ovonas-helper`（文件能力）、`crates/ovonas-common/src/rpc.rs`（请求类型）

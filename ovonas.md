@@ -899,25 +899,33 @@ DHCP IP 变化不应该导致 CA 变化。
 
 # 16. Rust 模块结构（已定）
 
-第一阶段收缩为 6 个 crate，避免过早碎片化；后续确实需要跨进程复用时再拆：
+第一阶段收缩为 6 个 crate，避免过早碎片化；后续确实需要跨进程复用时再拆。
+
+**仓库形态（2026-12-09 修订，ADR-0018）**：ovoNAS 由多个独立仓库组成，
+统一放在 GitHub 组织 `ovo-nas` 下；超项目只负责组合、文档与部署：
 
 ```text
-ovonas/
-├── Cargo.toml              # workspace 清单
+ovo-nas/ovonas                 # 超项目：docs、deploy、workspace 清单、.gitmodules
 ├── crates/
-│   ├── common/             # 共享类型、错误模型、配置结构、RPC 消息；不依赖其他 crate
-│   ├── rpc/                # Unix socket、SO_PEERCRED、JSON 帧、PAM 转发与票据校验
-│   ├── core/               # API server、会话、业务编排、Task Manager 调度
-│   ├── helper/             # 特权执行：白名单 RPC、设备安全策略、文件访问、审计
-│   ├── cli/                # ovocli，只通过 Core API 访问业务
-│   └── storage/            # 设备发现/文件系统/挂载的纯逻辑（P2 加）
-├── web/                    # React + TypeScript + Vite 静态资源
-├── deploy/                 # systemd units、tmpfiles.d、安装脚本
-├── docs/                   # 架构审查与 ADR
-└── ovonas.md               # 本规格
+│   ├── ovonas-common/         # 子模块：共享类型、错误模型、配置、RPC 消息
+│   ├── ovonas-rpc/            # 子模块：Unix socket、SO_PEERCRED、帧、PAM 转发、票据
+│   ├── ovonas-core/           # 子模块：API server、会话、业务编排、Task Manager
+│   ├── ovonas-helper/         # 子模块：白名单 RPC、设备安全策略、文件访问、审计
+│   ├── ovonas-cli/            # 子模块：ovocli，只通过 Core API 访问业务
+│   └── ovonas-storage/        # 子模块：设备/文件系统/挂载的纯逻辑
+├── web/                       # 子模块 ovonas-web：React + TypeScript + Vite
+├── deploy/                    # systemd units、tmpfiles.d、安装脚本
+├── docs/                      # 架构审查与 ADR
+└── ovonas.md                  # 本规格
 ```
 
-依赖规则：`common` 不依赖业务 crate；`helper` 不依赖 `core`；Core 不直接执行特权命令（一律经 `rpc` → `helper`）；`cli` 只依赖 `common` 与 HTTP 客户端；业务模块不反向依赖 `core`（用 trait 注入能力，避免循环依赖）。
+- 每个子仓库自包含（不继承 workspace 配置），内部依赖用并列目录的
+  `path = "../ovonas-common"`；跨仓库版本以 Git tag（`v0.1.0` 起）对齐。
+- 超项目的 `cargo build --workspace` 仅用于本地一次性构建，不是发布物；
+  发布产物由各子仓库自己的 CI 生成。
+- 子模块指针更新单独提交，用于记录"集成验证对应哪一版部件"。
+
+依赖规则：`common` 不依赖业务 crate；`helper` 不依赖 `core`；Core 不直接执行特权命令（一律经 `rpc` → `helper`）；`cli` 只依赖 `common` 与 HTTP 客户端；业务模块不反向依赖 `core`（用 trait 注入能力，避免循环依赖）；`storage` 是纯逻辑，Core 与 Helper 都可复用，但它不执行命令。
 
 原有的 `app/`、`Core/`、`Helper/` 空目录废弃，改用上述布局。
 

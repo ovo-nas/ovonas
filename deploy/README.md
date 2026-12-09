@@ -73,7 +73,7 @@ Dry-run 模式下所有写操作只打印 `[dry-run] …`，可用 `bash -x` 进
 
 ## 配置要点
 
-配置文件字段与 `crates/common/src/config.rs` 一一对应，示例见
+配置文件字段与 `crates/ovonas-common/src/config.rs` 一一对应，示例见
 `config.example.toml`。安装后最常改的三处：
 
 ```toml
@@ -230,7 +230,7 @@ sudo ./deploy/uninstall.sh --purge --yes
 ## P0 集成注意
 
 - **socket activation**：`ovonas-helper.socket` 按 systemd socket activation 设计
-  （`LISTEN_FDS`）。当前 `crates/rpc` 的服务端仍自行 `UnixListener::bind`；在 rpc
+  （`LISTEN_FDS`）。当前 `crates/ovonas-rpc` 的服务端仍自行 `UnixListener::bind`；在 rpc
   侧接入 `LISTEN_FDS` 之前，`ovonas-helper.service` 会因 `EADDRINUSE` 启动失败。
   临时验证可停用 socket 单元、直接启动 helper 让它自建 socket（权限仍为 0600）。
 - **TLS**：`server.tls` 在 P0 只解析不启用，本地 CA 属于 P5。前端 `vite.config.ts`
