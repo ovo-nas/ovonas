@@ -230,9 +230,10 @@ sudo ./deploy/uninstall.sh --purge --yes
 ## P0 集成注意
 
 - **socket activation**：`ovonas-helper.socket` 按 systemd socket activation 设计
-  （`LISTEN_FDS`）。当前 `crates/ovonas-rpc` 的服务端仍自行 `UnixListener::bind`；在 rpc
-  侧接入 `LISTEN_FDS` 之前，`ovonas-helper.service` 会因 `EADDRINUSE` 启动失败。
-  临时验证可停用 socket 单元、直接启动 helper 让它自建 socket（权限仍为 0600）。
+  （`LISTEN_FDS`）。`ovonas-rpc` 已通过 `listenfd` 读取继承 fd（`systemd_listener()`），
+  由 `systemd` 保证 socket 属主 `nas:nas`、模式 `0600`；未检测到 `LISTEN_FDS` 时
+  helper 回退为自行绑定 `helper.socket`（仅开发/调试）。
+  可用 `systemd-analyze verify deploy/systemd/*.service` 检查单元语法。
 - **TLS**：`server.tls` 在 P0 只解析不启用，本地 CA 属于 P5。前端 `vite.config.ts`
   的 dev proxy 按任务要求指向 `https://127.0.0.1:8443`；若 Core 尚未启用 TLS，
   开发时把 target 临时改成 `http://127.0.0.1:8443`。

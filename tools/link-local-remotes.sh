@@ -19,9 +19,19 @@ paths=(
   crates/ovonas-storage
   web
 )
+names=(
+  ovonas-common
+  ovonas-rpc
+  ovonas-core
+  ovonas-helper
+  ovonas-cli
+  ovonas-storage
+  ovonas-web
+)
 
-for path in "${paths[@]}"; do
-  name="$(basename "$path")"
+for i in "${!paths[@]}"; do
+  path="${paths[$i]}"
+  name="${names[$i]}"
   if [[ -d "$REMOTES/$name.git" ]]; then
     git config "submodule.$path.url" "$REMOTES/$name.git"
     echo "  $path -> $REMOTES/$name.git"
