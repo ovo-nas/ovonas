@@ -101,6 +101,18 @@ cargo check --workspace
 只改一个部件时，进入该子仓库执行同样的 `fmt` / `clippy` / `test` 即可；
 它的 CI 会把依赖仓库并列检出。
 
+### 一键体验 Web UI
+
+```bash
+cd web && npm install && npm run build && cd ..
+make dev-ui     # 打开 http://127.0.0.1:8443，账号 admin / 密码 ovonas-dev
+```
+
+`tools/dev-ui.sh` 会生成 `/tmp/ovonas-dev/config.toml`、启动 helper（dev-auth、当前用户）
+与 core，并打印地址与账号；Ctrl-C 停止，数据可随时删除。
+这是**本机体验**模式：Helper 不具特权（`[helper].allow_non_root = true`），
+二次认证使用静态凭据，不能用于生产。
+
 ### 多仓库协作
 
 - 跨仓库改动：先在被依赖仓库合并并打 tag（当前基线 `v0.1.0`），再更新依赖方的

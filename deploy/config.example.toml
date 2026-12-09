@@ -44,6 +44,10 @@ socket = "/run/ovonas/helper.sock"
 # Helper 进程必须以 root（uid 0）运行，否则 Core 拒绝连接（SO_PEERCRED 校验）。
 peer_uid = 0
 
+# 仅本地开发：允许 Helper 以非 root 运行（同时把 peer_uid 改成当前用户 uid）。
+# 生产环境必须保持 false——Helper 需要 root 才能挂载、操作块设备与切换目标 UID。
+allow_non_root = false
+
 # Core 专用用户 nas 的 uid；由安装脚本（deploy/install.sh）自动填写。
 # 0 表示「未初始化」——Helper 会拒绝任何连接（fail-closed）。
 # 手工部署时用 `id -u nas` 的结果替换下面的 0。

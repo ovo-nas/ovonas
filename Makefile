@@ -3,7 +3,7 @@
 CARGO ?= cargo
 NPM ?= npm
 
-.PHONY: help check fmt fmt-check clippy test build web web-dev dev-helper dev-core clean
+.PHONY: help check fmt fmt-check clippy test build web web-dev dev-helper dev-core dev-ui clean
 
 help:
 	@echo "make check       # fmt + clippy + test"
@@ -15,6 +15,7 @@ help:
 	@echo "make web-dev     # 前端开发服务器（代理到本机 Core）"
 	@echo "make dev-helper  # 以 dev-auth 跑 Helper（仅本地开发，勿用于生产）"
 	@echo "make dev-core    # 以当前用户跑 Core（调试用配置见 deploy/config.example.toml）"
+	@echo "make dev-ui      # 一键启动本机体验实例（helper dev-auth + core + web/dist）"
 
 check: fmt-check clippy test
 
@@ -44,6 +45,9 @@ dev-helper:
 
 dev-core:
 	RUST_LOG=debug $(CARGO) run -p ovonas-core -- --config deploy/config.example.toml
+
+dev-ui:
+	./tools/dev-ui.sh
 
 clean:
 	$(CARGO) clean
