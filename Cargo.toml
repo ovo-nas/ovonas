@@ -1,0 +1,74 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "AGPL-3.0-or-later"
+authors = ["ovoNAS contributors"]
+repository = "https://github.com/ovonas/ovonas"
+
+[workspace.dependencies]
+# ---- 内部 crate（依赖方向见 docs/adr/0001-workspace-layout.md）----
+ovonas-common = { path = "crates/ovonas-common" }
+ovonas-rpc = { path = "crates/ovonas-rpc" }
+ovonas-storage = { path = "crates/ovonas-storage" }
+
+# ---- 序列化与基础类型 ----
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+thiserror = "2"
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+zeroize = { version = "1", features = ["derive"] }
+
+# ---- 异步与网络 ----
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal", "fs", "process"] }
+axum = "0.8"
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace", "fs", "cors", "limit"] }
+hyper = "1"
+
+# ---- Web 框架辅助 ----
+utoipa = { version = "5", features = ["axum_extras", "chrono", "uuid"] }
+
+# ---- 数据库 ----
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "uuid", "migrate", "macros"] }
+
+# ---- 认证 ----
+argon2 = "0.5"
+rand = "0.8"
+hmac = "0.12"
+sha2 = "0.10"
+
+# ---- 日志 ----
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# ---- CLI ----
+clap = { version = "4", features = ["derive", "env"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "cookies"] }
+rpassword = "7"
+
+# ---- 测试 ----
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+todo = "warn"
+unwrap_used = "warn"
+expect_used = "warn"

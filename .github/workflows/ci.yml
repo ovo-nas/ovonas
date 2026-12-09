@@ -1,0 +1,110 @@
+# ovoNAS 持续集成：格式、静态检查、测试、双架构构建
+#
+# 设计约束：
+# - 所有 job 只读仓库（permissions: contents: read），不从 PR 取凭据；
+# - 同一分支/PR 的重复运行会被取消，避免排队浪费；
+# - 工具链由 rust-toolchain.toml 固定（stable + rustfmt + clippy），
+#   因此这里用 `rustup show` 触发安装，不额外引入工具链 action。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  fmt:
+    name: fmt（cargo fmt --check）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装工具链（读取 rust-toolchain.toml）
+        run: rustup show
+      - name: 检查格式
+        run: cargo fmt --all -- --check
+
+  clippy:
+    name: clippy（-D warnings）
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装工具链（读取 rust-toolchain.toml）
+        run: rustup show
+      # rust-cache 缓存 ~/.cargo/registry、~/.cargo/git 与 target/，
+      # 比手写 actions/cache 少踩 key 失效的坑。
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: clippy
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    name: test（workspace 全目标）
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装工具链（读取 rust-toolchain.toml）
+        run: rustup show
+      # 覆盖 ~/.cargo 与 target/：依赖编译是这条流水线的主要耗时。
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+      - name: 运行测试
+        run: cargo test --workspace --all-targets
+        env:
+          # 集成测试若用到 dev-auth，凭据由测试自己生成，不依赖仓库 secret。
+          RUST_BACKTRACE: "1"
+
+  cross:
+    name: cross（${{ matrix.target }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # x86_64 是主发布目标，同时充当 release profile 的快速冒烟。
+          - target: x86_64-unknown-linux-gnu
+            note: 主发布目标（amd64 服务器 / 虚拟机）
+          # aarch64 覆盖 ARM NAS（树莓派 4/5、ARM 服务器、各种 ARM 盒子）。
+          # 交叉编译只验证“可构建”；运行期验证在真机或 qemu 上另做。
+          - target: aarch64-unknown-linux-gnu
+            note: ARM NAS 发布目标
+    steps:
+      - uses: actions/checkout@v4
+      - name: 说明
+        run: echo "构建 ${{ matrix.target }} —— ${{ matrix.note }}"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: cross-${{ matrix.target }}
+      # houseabsolute/actions-rust-cross 会在目标与宿主不同时自动使用 cross，
+      # 借助官方交叉镜像提供 aarch64 的 linker 与 libc，无需手工安装 gcc。
+      - name: Release 构建
+        uses: houseabsolute/actions-rust-cross@v1
+        with:
+          command: build
+          target: ${{ matrix.target }}
+          args: --release --locked
+          toolchain: stable
+      - name: 校验产物
+        run: |
+          ls -lh target/${{ matrix.target }}/release/ovonas-core \
+                 target/${{ matrix.target }}/release/ovonas-helper \
+                 target/${{ matrix.target }}/release/ovocli
+          file target/${{ matrix.target }}/release/ovonas-core

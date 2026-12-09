@@ -1,0 +1,7 @@
+# 测试代码中允许 unwrap/expect/panic：测试失败应该直接 panic。
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+# 与规格一致：单帧 1 MiB，避免误判为大缓冲。
+too-large-for-stack = 32

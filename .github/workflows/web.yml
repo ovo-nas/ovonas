@@ -1,0 +1,74 @@
+# 前端构建：仅在 web/** 变更时运行
+#
+# 前端产物（web/dist）是 Core 发布物的一部分：安装到 /usr/lib/ovonas/web，
+# 由 Core 直接静态托管，NAS 上不需要 Node 运行时（见 docs/adr/0008）。
+name: Web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/web.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build（Node 22 + Vite）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # P0 阶段 web/ 可能还没有 package.json；此时给出 notice 并跳过，
+      # 而不是让整个 PR 因“前端不存在”变红。
+      - name: 检测前端工程是否就绪
+        id: detect
+        run: |
+          if [ -f web/package.json ] && [ -f web/package-lock.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=前端工程未就绪::web/package.json 或 package-lock.json 不存在，跳过构建。"
+          fi
+
+      - name: 安装 Node
+        if: steps.detect.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: 安装依赖（npm ci）
+        if: steps.detect.outputs.present == 'true'
+        working-directory: web
+        run: npm ci
+
+      - name: 构建（npm run build）
+        if: steps.detect.outputs.present == 'true'
+        working-directory: web
+        run: npm run build
+        env:
+          NODE_ENV: production
+
+      - name: 上传 web/dist（作为 Core 发布物）
+        if: steps.detect.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error
+          retention-days: 14

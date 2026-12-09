@@ -1,0 +1,75 @@
+[Unit]
+Description=ovoNAS Root Helper（特权 RPC 服务）
+Documentation=file:///usr/lib/ovonas/README.md
+Requires=ovonas-helper.socket
+After=network-online.target ovonas-helper.socket
+Wants=network-online.target
+# Helper 崩溃不影响 socket；重新拉起后由 socket 继续派发连接。
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/ovonas/root-helper --config /etc/ovonas/config.toml
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=15s
+
+# Helper 必须直接以 root 运行：它要 mount/umount、操作块设备、切换目标 UID。
+# 不要设置 User=、Group=，也不要收紧 CapabilityBoundingSet。
+User=root
+Group=root
+
+# ---------------------------------------------------------------------------
+# 沙箱：默认「宽松模式」——允许 helper 在任意挂载点工作（§2.1 / ADR-0010）。
+# 因此显式关闭 ProtectSystem / ProtectHome，其余限制保持开启。
+# ---------------------------------------------------------------------------
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=no
+ProtectHome=no
+PrivateDevices=no
+PrivateMounts=no
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=no
+ProtectKernelLogs=no
+ProtectClock=no
+ProtectHostname=no
+LockPersonality=yes
+RestrictRealtime=yes
+# RestrictAddressFamilies 只保留实际需要的协议族；将来网络模块若需要
+# netlink，再追加 AF_NETLINK。
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# helper 需要 exec 外部工具（mkfs、mount、btrfs 等），不能禁止可写可执行内存。
+MemoryDenyWriteExecute=no
+# @system-service 覆盖常规服务调用；mount/umount2 属于 @mount，必须显式追加，
+# 否则存储管理会被 seccomp 直接拒绝。
+SystemCallFilter=@system-service @mount
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+
+# 审计与日志：helper 自己打开 /var/log/ovonas/audit.log。
+ReadWritePaths=/var/log/ovonas /run/ovonas
+LimitNOFILE=65536
+TasksMax=4096
+
+# ---------------------------------------------------------------------------
+# 可选「严格模式」变体（storage.strict_pool_root = true 时使用）。
+# 由安装脚本或管理员创建 drop-in：
+#   /etc/systemd/system/ovonas-helper.service.d/10-strict.conf
+#
+# [Service]
+# ProtectSystem=strict
+# ProtectHome=yes
+# ReadWritePaths=/srv/ovonas-data /var/log/ovonas /run/ovonas
+#
+# 注意：不要开启 PrivateMounts=yes —— 挂载只发生在 Helper 的私有命名空间里，
+# 宿主机上的 SMB/NFS 等服务将看不到池，违背存储管理的目的。
+#
+# 前提：所有存储池都位于固定 pool_root（默认 /srv/ovonas-data）之下，
+# Helper 只允许在 ReadWritePaths 内挂载；池外挂载点会被拒绝。
+# 严格模式下 pool_root 变化必须同步修改 drop-in 并 daemon-reload。
+# ---------------------------------------------------------------------------
+
+[Install]
+WantedBy=multi-user.target

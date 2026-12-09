@@ -1,0 +1,125 @@
+# ovoNAS 配置文件示例
+#
+# 安装位置：/etc/ovonas/config.toml（权限 0640 root:nas）
+# 字段定义：crates/common/src/config.rs
+#
+# 原则：本文件只描述部署参数，不描述业务状态；业务状态在 SQLite 中。
+# 未知字段会被忽略（前向兼容），缺失字段使用程序内默认值。
+# 修改后执行 `systemctl restart ovonas-core.service`；Helper 还需重启
+# `ovonas-helper.service`。
+
+# ---------------------------------------------------------------------------
+# [server] Web / API 监听参数（§12）
+# ---------------------------------------------------------------------------
+[server]
+# 管理界面与 API 的监听地址。默认只监听回环，由安装脚本或管理员改为对外地址。
+# 生产环境建议 `0.0.0.0:443`；P0 阶段 TLS 未启用时使用 8443。
+bind = "127.0.0.1:8443"
+
+# 可选的 HTTP 端口，只做 301 跳转到 HTTPS（§12.1）。留空表示不监听。
+# http_bind = "0.0.0.0:80"
+
+# 反向代理信任列表：只有来自这些地址的 X-Forwarded-* 头才被采信。
+# 反向代理必须显式配置，不能无条件信任转发头。
+trusted_proxies = []
+
+# 面向用户展示的稳定主机名，用于证书 SAN（§12.2）；DHCP 换 IP 不应导致 CA 变化。
+hostname = "ovonas.local"
+
+[server.tls]
+# P0 只解析、不启用；证书由本地 CA 签发（P5）。
+enabled = false
+# certificate = "/etc/ovonas/certificates/server.crt"
+# private_key = "/etc/ovonas/certificates/server.key"
+# 由 ovoNAS 自己维护的本地 CA；初始化向导生成 CA 后改为 true。
+local_ca = false
+
+# ---------------------------------------------------------------------------
+# [helper] Core → Root Helper 的连接参数（§2.1 / §21.1）
+# ---------------------------------------------------------------------------
+[helper]
+# Helper 的 Unix socket；由 systemd socket activation 创建（nas:nas 0600）。
+socket = "/run/ovonas/helper.sock"
+
+# Helper 进程必须以 root（uid 0）运行，否则 Core 拒绝连接（SO_PEERCRED 校验）。
+peer_uid = 0
+
+# Core 专用用户 nas 的 uid；由安装脚本（deploy/install.sh）自动填写。
+# 0 表示「未初始化」——Helper 会拒绝任何连接（fail-closed）。
+# 手工部署时用 `id -u nas` 的结果替换下面的 0。
+core_uid = 0
+
+# RPC 超时（毫秒）。Helper 不可达时 Core 在该时间内返回 service.timeout。
+timeout_ms = 10000
+
+# 一次性授权（票据）的 HMAC 密钥文件，仅 Helper 读取；由 Helper 首次启动时
+# 以 0600 创建，安装脚本也可预先生成。
+ticket_key_file = "/var/lib/ovonas/helper-ticket.key"
+
+# 票据有效期（秒），规格建议 120 秒，允许范围 1..=600。
+ticket_ttl_secs = 120
+
+# ---------------------------------------------------------------------------
+# [database] SQLite（§19-1）
+# ---------------------------------------------------------------------------
+[database]
+path = "/var/lib/ovonas/database/ovonas.db"
+# 升级前自动备份目录（ADR-0004）；升级前把 db 文件复制到此。
+backup_dir = "/var/lib/ovonas/backups"
+max_connections = 8
+
+# ---------------------------------------------------------------------------
+# [logging] 日志（§15）
+# ---------------------------------------------------------------------------
+[logging]
+# RUST_LOG 语法，例如 "info,ovonas_core=debug"。
+filter = "info"
+# true 输出 JSON 行，便于 journald/采集器解析。
+json = false
+# 审计日志（Core 与 Helper 双写，事件 ID 统一）。
+audit_log = "/var/log/ovonas/audit.log"
+
+# ---------------------------------------------------------------------------
+# [auth] 认证与会话（§3.1 / ADR-0005）
+# ---------------------------------------------------------------------------
+[auth]
+# 会话 8 小时绝对过期、30 分钟闲置过期。
+session_absolute_hours = 8
+session_idle_minutes = 30
+# 连续失败 5 次锁定 15 分钟。
+login_max_failures = 5
+lockout_minutes = 15
+# PAM service 名称，对应 /etc/pam.d/ovonas（Helper 校验 sudo 密码时使用）。
+pam_service = "ovonas"
+
+# Argon2id 参数；默认为 OWASP 推荐下限，调高会增加登录延迟。
+[auth.argon2]
+m_cost_kib = 19456
+t_cost = 2
+p_cost = 1
+
+# ---------------------------------------------------------------------------
+# [storage] 存储（§4 / §21.3）
+# ---------------------------------------------------------------------------
+[storage]
+# 存储池默认根目录；严格模式下 Helper 只允许在此目录内挂载。
+pool_root = "/srv/ovonas-data"
+
+# 严格模式：true 时安装脚本需为 Helper 生成 ProtectSystem=strict +
+# ReadWritePaths=<pool_root> 的 drop-in；所有池必须位于 pool_root 下。
+# false（默认）= 宽松模式，允许任意挂载点。
+strict_pool_root = false
+
+# 默认 false：禁止把 /dev/sdX 当作授权目标（不稳定）；仅影响展示时需要显式打开。
+allow_unstable_device_paths = false
+
+# ---------------------------------------------------------------------------
+# [web] 前端静态资源（§21.4：随 Core 发布）
+# ---------------------------------------------------------------------------
+[web]
+# web/ 构建产物（npm run build）安装到这里，由 Core 直接托管。
+dist_dir = "/usr/lib/ovonas/web"
+
+# 开发模式下允许的跨域来源（例如 ["http://127.0.0.1:5173"]）。
+# 生产环境应留空并同源部署；使用 Vite dev server 时走代理，无需配置此项。
+dev_origins = []

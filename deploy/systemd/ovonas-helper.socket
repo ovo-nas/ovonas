@@ -1,0 +1,16 @@
+[Unit]
+Description=ovoNAS Root Helper Socket（socket activation）
+Documentation=file:///usr/lib/ovonas/README.md
+
+[Socket]
+# 唯一的控制通道：只有 uid/gid 为 nas 的进程可以连接（辅助 SO_PEERCRED 二次校验）。
+ListenStream=/run/ovonas/helper.sock
+SocketUser=nas
+SocketGroup=nas
+SocketMode=0600
+
+# 停止 socket 单元时删除套接字文件；目录 /run/ovonas 由 tmpfiles.d 创建。
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

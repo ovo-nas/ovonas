@@ -1,0 +1,13 @@
+/target
+**/target
+Cargo.lock.orig
+*.log
+.env
+.env.local
+/var
+**/node_modules
+web/dist
+.DS_Store
+.idea
+.vscode
+*.swp

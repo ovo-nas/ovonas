@@ -1,0 +1,24 @@
+#%PAM-1.0
+#
+# ovoNAS 二次认证专用 PAM service。
+#
+# 用途：Root Helper 校验用户输入的 sudo 密码（§21.1）。
+# - 只调用 pam_authenticate / pam_acct_mgmt；
+# - 不建立会话（没有 session 栈），不修改密码（没有 password 栈）；
+# - 不复用系统 sudo 的 PAM 配置，避免影响宿主机认证策略。
+#
+# ---------------------------------------------------------------------------
+# Debian / Ubuntu 写法（安装脚本默认使用）
+# ---------------------------------------------------------------------------
+@include common-auth
+@include common-account
+
+# ---------------------------------------------------------------------------
+# Arch Linux 没有 @include 指令，请改用下面两行（并删除上面的 @include）：
+#
+# auth     required pam_unix.so
+# account  required pam_unix.so
+#
+# 说明：用 required 而不是 sufficient，确保校验失败一定返回失败；
+# 不引入 pam_faillock，避免与 Core 自己的登录失败计数重复锁定。
+# ---------------------------------------------------------------------------
