@@ -16,6 +16,22 @@ deploy/
 └── pam.d/ovonas               # 二次认证专用 PAM service
 ```
 
+## 从源码构建（Debian 12 验证）
+
+`install.sh` 不安装依赖包，但**构建**需要：
+
+```bash
+sudo apt-get install -y build-essential pkg-config libpam0g-dev libclang-dev
+```
+
+- `libpam0g-dev`：`ovonas-pam` 链接系统 PAM；
+- `libclang-dev`：`pam-sys` 通过 bindgen 生成绑定，构建期需要 libclang；
+- 前端另需 Node.js 22（`cd web && npm ci && npm run build`）。
+
+在 Debian 12 容器中已用 Rust 1.99 完成 `cargo build --workspace --release`、
+`cargo test --workspace`（214 个测试）与 `cargo test -p ovonas-pam -- --ignored`
+（真实 PAM）验证。
+
 ## 前置条件
 
 - Linux + systemd（socket activation、`systemd-tmpfiles`）；
