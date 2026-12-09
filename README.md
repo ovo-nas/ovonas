@@ -64,7 +64,7 @@ ovoNAS 由 **多个独立仓库** 组成，超项目只负责组合、文档与�
 | systemd / socket activation / tmpfiles / PAM | 已完成 | `deploy/` 含 unit、socket、tmpfiles、PAM service、安装/卸载脚本 |
 | `ovocli` | 已完成 | `status` / `system` / `tasks` / `storage` / `files` / `apps` / `services` / `users` / `audit` / `deps` / `doctor` |
 | P1 基础管理 | 已完成 | 用户与组、系统指标、网络、服务状态、依赖检查、审计查询、设置读写 |
-| 存储执行层 | 待开始 | 纯逻辑与计划已就绪（126 测试），Helper 高危 RPC + Task 执行器待接 |
+| 存储执行层 | 已完成 | 高危 RPC（8 方法）+ 命令白名单 + 设备复检 + Task 执行器；完全清零与 Btrfs 增删待补 |
 | 文件 / 共享 / 应用 | 待开始 | 文件访问、Samba/NFS/WebDAV、Docker/Catalog 属于下一波 |
 
 P0 仍在并行开发，上表会随提交变化；以仓库当前代码与 CI 结果为准。

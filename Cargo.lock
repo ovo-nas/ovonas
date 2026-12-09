@@ -1380,8 +1380,10 @@ dependencies = [
  "chrono",
  "clap",
  "futures-util",
+ "nix",
  "ovonas-common",
  "ovonas-rpc",
+ "ovonas-storage",
  "rand 0.8.8",
  "serde",
  "serde_json",
@@ -1409,6 +1411,7 @@ dependencies = [
  "ovonas-common",
  "ovonas-pam",
  "ovonas-rpc",
+ "ovonas-storage",
  "serde",
  "serde_json",
  "tempfile",
@@ -1416,6 +1419,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
