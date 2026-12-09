@@ -106,9 +106,14 @@ cargo check --workspace
 - 跨仓库改动：先在被依赖仓库合并并打 tag（当前基线 `v0.1.0`），再更新依赖方的
   `path`/`tag`，最后在超项目更新子模块指针（`git submodule update --remote` 或手动提交）。
 - 子模块指针更新是**独立提交**，便于审计"集成验证用的是哪一版部件"。
-- 尚无网络时，可用本地裸仓库：
-  `tools/link-local-remotes.sh` 指向 `~/.local/share/ovo-nas-remotes`。
-- 推送到 GitHub 组织：`tools/publish-repos.sh`（需 `gh auth login`）。
+- 仓库已发布在 [`github.com/ovo-nas`](https://github.com/ovo-nas)，克隆用 HTTPS 或 SSH：
+  `git clone --recurse-submodules git@github.com:ovo-nas/ovonas.git`。
+- 网络受限时：
+  - HTTPS 不稳定但 SSH 可用（例如 `gh api` 报 `EOF`）：`tools/link-ssh-remotes.sh`
+    把子模块 URL 改为 SSH，推送用 `git remote add github git@github.com:ovo-nas/<repo>.git`；
+  - 完全离线：`tools/link-local-remotes.sh` 指向 `~/.local/share/ovo-nas-remotes`。
+- 推送到 GitHub 组织：`tools/publish-repos.sh`（需 `gh auth login`；
+  若 `gh` 被网络干扰，可用 `curl -4` + token 调 API 建仓，再用 SSH 推送）。
 - 发布签名密钥与 catalog 签名密钥分开（§19-15），各仓库 tag 必须签名。
 
 ### 本地跑 Helper（dev-auth）
