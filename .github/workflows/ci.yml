@@ -49,6 +49,8 @@ jobs:
         with:
           # 部件是子模块，集成验证必须递归检出
           submodules: recursive
+      - name: 安装系统依赖（Helper 的 PAM 绑定）
+        run: sudo apt-get update && sudo apt-get install -y libpam0g-dev
       - name: 安装工具链（读取 rust-toolchain.toml）
         run: rustup show
       # rust-cache 缓存 ~/.cargo/registry、~/.cargo/git 与 target/，
@@ -68,6 +70,8 @@ jobs:
         with:
           # 部件是子模块，集成验证必须递归检出
           submodules: recursive
+      - name: 安装系统依赖（Helper 的 PAM 绑定）
+        run: sudo apt-get update && sudo apt-get install -y libpam0g-dev
       - name: 安装工具链（读取 rust-toolchain.toml）
         run: rustup show
       # 覆盖 ~/.cargo 与 target/：依赖编译是这条流水线的主要耗时。
@@ -107,12 +111,15 @@ jobs:
           shared-key: cross-${{ matrix.target }}
       # houseabsolute/actions-rust-cross 会在目标与宿主不同时自动使用 cross，
       # 借助官方交叉镜像提供 aarch64 的 linker 与 libc，无需手工安装 gcc。
+      #
+      # `--no-default-features` 关闭 helper 的 `pam` 默认特性：PAM 是宿主原生库，
+      # 交叉镜像里没有目标架构的 libpam。PAM 路径由 x86_64 的 test job 覆盖。
       - name: Release 构建
         uses: houseabsolute/actions-rust-cross@v1
         with:
           command: build
           target: ${{ matrix.target }}
-          args: --release --locked
+          args: --release --locked --workspace --no-default-features
           toolchain: stable
       - name: 校验产物
         run: |

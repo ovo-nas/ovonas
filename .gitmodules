@@ -26,3 +26,7 @@
 	path = web
 	url = https://github.com/ovo-nas/ovonas-web.git
 	branch = main
+[submodule "crates/ovonas-pam"]
+	path = crates/ovonas-pam
+	url = https://github.com/ovo-nas/ovonas-pam.git
+	branch = main

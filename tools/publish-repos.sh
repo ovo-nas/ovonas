@@ -13,6 +13,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 paths=(
   crates/ovonas-common
   crates/ovonas-rpc
+  crates/ovonas-pam
   crates/ovonas-core
   crates/ovonas-helper
   crates/ovonas-cli

@@ -28,6 +28,7 @@ ovo-nas/                       # 超项目 https://github.com/ovo-nas/ovonas
 ├── crates/
 │   ├── ovonas-common/         # 子模块
 │   ├── ovonas-rpc/            # 子模块
+│   ├── ovonas-pam/            # 子模块（PAM 密码校验）
 │   ├── ovonas-core/           # 子模块
 │   ├── ovonas-helper/         # 子模块
 │   ├── ovonas-cli/            # 子模块
@@ -78,7 +79,7 @@ ovo-nas/                       # 超项目 https://github.com/ovo-nas/ovonas
 
 ## 迁移说明
 
-- 六个 Rust 部件与 `ovonas-web` 各自初始化仓库并打 `v0.1.0` tag；
+- 七个 Rust 部件与 `ovonas-web` 各自初始化仓库并打 `v0.1.0` tag；
 - 超项目通过 submodule 固定各部件提交；
 - `.gitmodules` 指向 `https://github.com/ovo-nas/<repo>.git`，本地开发可用
   `tools/link-local-remotes.sh` 指向本地裸仓库，离线也能 `git submodule update`。

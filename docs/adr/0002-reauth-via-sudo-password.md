@@ -28,8 +28,11 @@ Core 一旦被攻破，攻击者就能以 `nas` 身份驱动 root Helper。
 6. `SO_PEERCRED` 的 uid == `nas` 仍是第一道检查；
 7. **NOPASSWD 用户同样必须输入密码**，不做任何豁免。
 
-PAM service 文件由安装脚本按发行版生成；当前代码在未启用 PAM 实现时 **fail-closed**
-（`RejectingVerifier`），`dev-auth` feature 的静态校验器只用于本地开发与测试。
+PAM service 文件由安装脚本按发行版生成。实现位于独立仓库 `ovonas-pam`
+（`crates/ovonas-pam`）：用 `pam` crate 的安全封装，不手写 FFI，也不放开 workspace 的
+`forbid(unsafe_code)`。Helper 默认启用 `pam` feature；未启用或 PAM 初始化失败时仍然
+**fail-closed**（`RejectingVerifier` / `VerifyError::Unavailable`），`dev-auth` feature 的
+静态校验器只用于本地开发与测试。PAM 校验在 `spawn_blocking` 中执行，避免阻塞 RPC acceptor。
 
 ## Consequences（后果）
 
@@ -37,8 +40,9 @@ PAM service 文件由安装脚本按发行版生成；当前代码在未启用 P
   Core 被攻破也无法凭空造出授权，最多只能暴力尝试密码（且受 PAM 锁定策略约束）。
 - 正面：票据绑定操作摘要与目标，重放、换目标、超期都会被 `rpc.ticket_*` 稳定码拒绝。
 - 负面：CLI 无法用于 cron/自动化；每次调用都要交互输入密码（见 ADR-0017）。
-- 负面：PAM 是 C 库，绑定需要 `unsafe`，与 workspace `forbid(unsafe_code)` 冲突，
-  生产实现需独立的 `ovonas-pam` crate 并单独评审；在此之前高危操作不可用。
+- 负面：PAM 是 C 库，需要系统 `libpam` 开发文件与专用 service 配置；构建与部署多一个
+  原生依赖。实现被隔离在 `ovonas-pam` 仓库，第三方绑定库的 `unsafe` 不进入 Core / Helper
+  的代码面。
 - 负面：密码在 Core 与 Helper 内存中各存在极短时间，必须靠 `SecretString` 与审计脱敏兜底。
 
 ## Alternatives（替代方案）

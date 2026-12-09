@@ -13,6 +13,7 @@ cd "$ROOT"
 paths=(
   crates/ovonas-common
   crates/ovonas-rpc
+  crates/ovonas-pam
   crates/ovonas-core
   crates/ovonas-helper
   crates/ovonas-cli
@@ -22,6 +23,7 @@ paths=(
 names=(
   ovonas-common
   ovonas-rpc
+  ovonas-pam
   ovonas-core
   ovonas-helper
   ovonas-cli

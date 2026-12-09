@@ -32,6 +32,7 @@ ovoNAS 由 **多个独立仓库** 组成，超项目只负责组合、文档与�
 |---|---|---|---|
 | `crates/ovonas-common` | `ovo-nas/ovonas-common` | 共享契约 | 配置、错误模型、RPC 消息、任务/审计/权限类型；不依赖任何业务 crate |
 | `crates/ovonas-rpc` | `ovo-nas/ovonas-rpc` | Core ↔ Helper 传输层 | Unix socket、`SO_PEERCRED`、长度前缀帧、PAM 转发、一次性票据 |
+| `crates/ovonas-pam` | `ovo-nas/ovonas-pam` | PAM 密码校验 | 专用 `ovonas` service 校验 sudo 密码；只认证，不碰会话与文件 |
 | `crates/ovonas-core` | `ovo-nas/ovonas-core` | 非特权服务 | API server、会话、RBAC、业务编排、Task Manager、Web 静态托管 |
 | `crates/ovonas-helper` | `ovo-nas/ovonas-helper` | root 特权服务 | 白名单 RPC、设备安全策略、文件访问、审计（不依赖 `core`） |
 | `crates/ovonas-cli` | `ovo-nas/ovonas-cli` | `ovocli` | 只通过 Core 的 `/api/v1` 访问业务 |
@@ -49,10 +50,11 @@ ovoNAS 由 **多个独立仓库** 组成，超项目只负责组合、文档与�
 
 | 项目 | 状态 | 备注 |
 |---|---|---|
-| 多仓库布局 + 子模块 | 已完成 | 6 个 crate + web 各自独立仓库，均打 `v0.1.0` |
+| 多仓库布局 + 子模块 | 已完成 | 7 个 crate + web 各自独立仓库，均打 `v0.1.0` |
 | Cargo workspace + CI | 已完成 | 超项目集成 CI + 各子仓库独立 CI |
 | `common` 契约 | 已完成 | 配置、错误码、RPC 消息、任务状态机、审计、RBAC 矩阵 |
-| `rpc` 传输层 | 已完成 | 帧、`SO_PEERCRED`、HMAC 票据、systemd socket activation |
+| `rpc` 传输层 | 已完成 | 帧、`SO_PEERCRED`、HMAC 票据、socket activation、优雅关闭 |
+| `pam` 二次认证 | 已完成 | `ovonas-pam` 用专用 PAM service 校验密码；错误密码/锁定/内部错误映射稳定 |
 | `helper` 白名单 | 已完成 | `Ping` / `GetSystemInfo` / `VerifyPassword` / `ConsumeTicket` + 审计落盘 |
 | `core` API | 已完成 | 登录/登出/会话、RBAC、任务列表与 SSE、审计、OpenAPI、SPA 托管 |
 | Task Manager 持久化 | 已完成 | 状态机、重启恢复、目标互斥；执行器留待 P2 |

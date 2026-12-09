@@ -33,6 +33,7 @@ ovoNAS 采用多仓库布局（ADR-0018）：
 |---|---|
 | `common` 不依赖任何业务 crate | 它是 Core / Helper / CLI 唯一的契约来源 |
 | `helper` 不依赖 `core` | 特权侧必须独立判断，不能复用 Core 的身份结论 |
+| `pam` 只依赖 `rpc` 的契约与 `common` 的类型 | PAM 是系统库封装，不能把业务或特权逻辑带进去 |
 | `core` 不直接执行特权命令 | 所有特权操作只经 `rpc` → `helper` |
 | `cli` 只依赖 `common` + HTTP 客户端 | CLI 不得绕过 Core / Helper 的安全规则 |
 | 业务模块不反向依赖 `core` | 用 trait 注入能力，避免循环依赖 |

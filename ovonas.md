@@ -899,7 +899,7 @@ DHCP IP 变化不应该导致 CA 变化。
 
 # 16. Rust 模块结构（已定）
 
-第一阶段收缩为 6 个 crate，避免过早碎片化；后续确实需要跨进程复用时再拆。
+第一阶段收缩为 7 个 crate，避免过早碎片化；后续确实需要跨进程复用时再拆。
 
 **仓库形态（2026-12-09 修订，ADR-0018）**：ovoNAS 由多个独立仓库组成，
 统一放在 GitHub 组织 `ovo-nas` 下；超项目只负责组合、文档与部署：
@@ -909,6 +909,7 @@ ovo-nas/ovonas                 # 超项目：docs、deploy、workspace 清单、
 ├── crates/
 │   ├── ovonas-common/         # 子模块：共享类型、错误模型、配置、RPC 消息
 │   ├── ovonas-rpc/            # 子模块：Unix socket、SO_PEERCRED、帧、PAM 转发、票据
+│   ├── ovonas-pam/            # 子模块：PAM service 密码校验（仅 Helper 使用）
 │   ├── ovonas-core/           # 子模块：API server、会话、业务编排、Task Manager
 │   ├── ovonas-helper/         # 子模块：白名单 RPC、设备安全策略、文件访问、审计
 │   ├── ovonas-cli/            # 子模块：ovocli，只通过 Core API 访问业务
@@ -925,7 +926,7 @@ ovo-nas/ovonas                 # 超项目：docs、deploy、workspace 清单、
   发布产物由各子仓库自己的 CI 生成。
 - 子模块指针更新单独提交，用于记录"集成验证对应哪一版部件"。
 
-依赖规则：`common` 不依赖业务 crate；`helper` 不依赖 `core`；Core 不直接执行特权命令（一律经 `rpc` → `helper`）；`cli` 只依赖 `common` 与 HTTP 客户端；业务模块不反向依赖 `core`（用 trait 注入能力，避免循环依赖）；`storage` 是纯逻辑，Core 与 Helper 都可复用，但它不执行命令。
+依赖规则：`common` 不依赖业务 crate；`pam` 只依赖 `rpc` 的校验契约与 `common` 的类型，不依赖 `core`；`helper` 不依赖 `core`；Core 不直接执行特权命令（一律经 `rpc` → `helper`）；`cli` 只依赖 `common` 与 HTTP 客户端；业务模块不反向依赖 `core`（用 trait 注入能力，避免循环依赖）；`storage` 是纯逻辑，Core 与 Helper 都可复用，但它不执行命令。
 
 原有的 `app/`、`Core/`、`Helper/` 空目录废弃，改用上述布局。
 
