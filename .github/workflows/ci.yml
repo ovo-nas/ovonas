@@ -119,7 +119,9 @@ jobs:
         with:
           command: build
           target: ${{ matrix.target }}
-          args: --release --locked --workspace --no-default-features
+          # `ovonas-pam` 需要目标架构的 libpam，交叉镜像里没有；其余 crate 只依赖
+          # PAM 的抽象（helper 的 pam feature 在 --no-default-features 下关闭）。
+          args: --release --locked --workspace --exclude ovonas-pam --no-default-features
           toolchain: stable
       - name: 校验产物
         run: |
