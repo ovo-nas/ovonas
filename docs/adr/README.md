@@ -47,6 +47,7 @@ ADR 是"为什么当时这么定"的唯一权威来源。
 | [0016](0016-raw-config-editing.md) | 原始配置编辑边界 | accepted | 2026-12-09 |
 | [0017](0017-naming-and-cli-identity.md) | 命名与 CLI 身份 | accepted | 2026-12-09 |
 | [0018](0018-multi-repo-topology.md) | 多仓库布局（超项目 + 子仓库） | accepted | 2026-12-09 |
+| [0019](0019-file-api.md) | 文件 API 的分块传输与会话 | accepted | 2026-12-11 |
 
 ## 新写一条 ADR
 

@@ -82,6 +82,7 @@ done
 
 say "启动 core"
 OVONAS_BOOTSTRAP_ADMIN_USER="$ADMIN_USER" OVONAS_BOOTSTRAP_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+  OVONAS_BOOTSTRAP_ADMIN_UID="$(id -u)" OVONAS_BOOTSTRAP_ADMIN_GID="$(id -g)" \
   "$ROOT/target/debug/ovonas-core" --config "$DEV_DIR/config.toml" \
   >"$DEV_DIR/core.log" 2>&1 &
 CORE_PID=$!

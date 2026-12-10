@@ -65,7 +65,8 @@ ovoNAS 由 **多个独立仓库** 组成，超项目只负责组合、文档与�
 | `ovocli` | 已完成 | `status` / `system` / `tasks` / `storage` / `files` / `apps` / `services` / `users` / `audit` / `deps` / `doctor` |
 | P1 基础管理 | 已完成 | 用户与组、系统指标、网络、服务状态、依赖检查、审计查询、设置读写 |
 | 存储执行层 | 已完成 | 高危 RPC（8 方法）+ 命令白名单 + 设备复检 + Task 执行器；完全清零与 Btrfs 增删待补 |
-| 文件 / 共享 / 应用 | 待开始 | 文件访问、Samba/NFS/WebDAV、Docker/Catalog 属于下一波 |
+| 文件访问 | 已完成 | 浏览 / 上传 / 下载 / 新建 / 删除进回收站；Helper 以目标 UID/GID 执行，Core 只流过数据；回收站自动清理与恢复待补 |
+| 共享 / 应用 | 待开始 | Samba/NFS/WebDAV、Docker/Catalog 属于下一波 |
 
 P0 仍在并行开发，上表会随提交变化；以仓库当前代码与 CI 结果为准。
 
@@ -115,6 +116,14 @@ make dev-ui     # 打开 http://127.0.0.1:8443，账号 admin / 密码 ovonas-de
 与 core，并打印地址与账号；Ctrl-C 停止，数据可随时删除。
 这是**本机体验**模式：Helper 不具特权（`[helper].allow_non_root = true`），
 二次认证使用静态凭据，不能用于生产。
+
+文件管理需要一个存储池记录。开发模式没有真实块设备，可以创建一个指向
+`/tmp/ovonas-dev/pool` 的假池（只用于本机体验）：
+
+```bash
+tools/dev-pool.sh
+# 然后打开 http://127.0.0.1:8443/#/files/00000000-0000-4000-8000-000000000001/
+```
 
 ### 多仓库协作
 
