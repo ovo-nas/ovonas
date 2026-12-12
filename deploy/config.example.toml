@@ -63,6 +63,10 @@ ticket_key_file = "/var/lib/ovonas/helper-ticket.key"
 # 票据有效期（秒），规格建议 120 秒，允许范围 1..=600。
 ticket_ttl_secs = 120
 
+# Helper 自己持有的 user_id → 宿主机 UID/GID 映射文件（root 0600）。
+# Core 只能通过 RPC 请求更新；文件缺失/损坏时文件操作 fail-closed。
+identity_map = "/var/lib/ovonas/identity.map"
+
 # ---------------------------------------------------------------------------
 # [database] SQLite（§19-1）
 # ---------------------------------------------------------------------------

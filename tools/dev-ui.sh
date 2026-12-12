@@ -41,6 +41,7 @@ allow_non_root = true
 core_uid = $CORE_UID
 ticket_key_file = "$DEV_DIR/ticket.key"
 ticket_ttl_secs = 120
+identity_map = "$DEV_DIR/identity.map"
 
 [database]
 path = "$DEV_DIR/ovonas.db"
