@@ -228,6 +228,36 @@ systemd-analyze security ovonas-helper.service
 systemctl show ovonas-helper.service -p User -p AmbientCapabilities
 ```
 
+## 文件共享协议
+
+### SMB
+
+1. 宿主机安装 Samba（ovoNAS 不自动安装软件包）：
+   ```bash
+   sudo apt install samba
+   ```
+2. 运行 `deploy/install.sh` 时，如果存在 `/etc/samba/smb.conf`，脚本会备份后
+   追加：
+   ```ini
+   include = /etc/samba/ovonas.d/ovonas-shares.conf
+   ```
+   已存在相同 include 时不会重复添加。
+3. 在 `config.toml` 把 `[shares].smb_enabled` 改为 `true`，重启 Core/Helper。
+4. SMB 用户必须是宿主机 Samba 用户（`smbpasswd -a <宿主机用户名>`）。
+   ovoNAS 目前不代管 Samba 密码；请为映射到 `host_uid` 的宿主机用户设置
+   Samba 密码后再访问共享。
+5. 共享增删改后 Helper 会重写 `/etc/samba/ovonas.d/ovonas-shares.conf` 并执行
+   `smbcontrol smbd reload-config`；`reloaded=false` 通常表示 smbd 未运行。
+
+### WebDAV / FTP
+
+- 在 `[shares]` 打开 `webdav_enabled` / `ftp_enabled` 并设置监听地址；
+  两个服务都跑在 Core 进程内，文件 I/O 仍经 Helper。
+- 登录使用 ovoNAS 用户名与密码（Argon2 校验）。
+- WebDAV URL：`http://<host>:<port>/<共享名>/...`；
+  FTP 虚拟根：`/<共享名>/...`。
+- 只读共享会拒绝写操作；删除进入回收站，不做永久删除。
+
 ## 卸载
 
 ```bash

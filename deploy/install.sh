@@ -257,6 +257,31 @@ install_pam() {
   run install -m 0644 -o root -g root "${SCRIPT_DIR}/pam.d/ovonas" "${PAM_DIR}/ovonas"
 }
 
+install_samba_include() {
+  local smb_conf="/etc/samba/smb.conf"
+  local include_line="include = /etc/samba/ovonas.d/ovonas-shares.conf"
+
+  if [[ ! -f "$smb_conf" ]]; then
+    warn "未找到 ${smb_conf}：SMB 共享需要先安装 Samba；已跳过 include 配置"
+    return 0
+  fi
+  if grep -qF "$include_line" "$smb_conf"; then
+    log "Samba 已包含 ovoNAS 共享片段"
+    return 0
+  fi
+
+  local backup="${smb_conf}.ovonas.bak.$(date +%Y%m%d%H%M%S)"
+  warn "将在 ${smb_conf} 末尾加入 ovoNAS include；原文件备份到 ${backup}"
+  run cp -a "$smb_conf" "$backup"
+  run install -d -m 0755 -o root -g root /etc/samba/ovonas.d
+  {
+    echo ""
+    echo "# ovoNAS managed shares"
+    echo "$include_line"
+  } >>"$smb_conf"
+  log "已加入 Samba include；重启 smbd 后生效（Helper 变更共享时会自动 reload）"
+}
+
 install_binaries() {
   local bin_dir="${OVONAS_BIN_DIR:-${REPO_ROOT}/target/release}"
   local missing=0
@@ -413,6 +438,7 @@ main() {
   install_tmpfiles
   install_docs
   install_pam
+  install_samba_include
   install_binaries
   install_web
   install_config

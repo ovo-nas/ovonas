@@ -1011,10 +1011,11 @@ Core 与 Root Helper 之间使用共享 RPC 协议定义，避免两边接口不
 
 - [x] 文件浏览器（P3，2026-12-11）。
 - [x] 文件上传下载（分块 RPC，ADR-0019）。
-- [ ] Samba 管理。
+- [x] Samba 管理（v1：include 生成 + reload；Samba 密码代管待补）。
 - [ ] NFS 管理。
-- [ ] WebDAV。
-- [ ] 用户与共享权限映射。
+- [x] WebDAV（Basic Auth + Helper 文件后端）。
+- [x] FTP（Basic Auth + Helper 文件后端）。
+- [ ] 用户与共享权限映射（基础 allowed_users/groups 已完成，ACL 待补）。
 
 ## P4：应用生态
 

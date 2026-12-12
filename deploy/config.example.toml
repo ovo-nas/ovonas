@@ -122,6 +122,24 @@ strict_pool_root = false
 allow_unstable_device_paths = false
 
 # ---------------------------------------------------------------------------
+# [shares] 文件共享协议（§6）
+# ---------------------------------------------------------------------------
+[shares]
+# 内置 WebDAV / FTP 服务；监听地址是独立端口，不占用 Core 的 /api/v1。
+webdav_enabled = false
+webdav_bind = "0.0.0.0:8080"
+ftp_enabled = false
+ftp_bind = "0.0.0.0:2121"
+
+# SMB 由宿主机 Samba 提供：Core 生成 include 片段，Helper 写文件并
+# `smbcontrol smbd reload-config`。需要宿主机已安装 Samba，并在主
+# smb.conf 中包含 include 文件（安装脚本会给出提示）。
+smb_enabled = false
+smb_workgroup = "WORKGROUP"
+smb_config_dir = "/etc/samba/ovonas.d"
+smb_include_file = "ovonas-shares.conf"
+
+# ---------------------------------------------------------------------------
 # [web] 前端静态资源（§21.4：随 Core 发布）
 # ---------------------------------------------------------------------------
 [web]

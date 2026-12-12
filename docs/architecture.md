@@ -203,6 +203,7 @@ flowchart LR
 | 用户 | `GET/POST /users`、`GET/PATCH/DELETE /users/{id}` | UserManage |
 | 组 | `GET/POST /groups`、`POST/DELETE /groups/{id}/members/{user_id}` | UserManage |
 | 设置 | `GET/PATCH /settings` | ConfigView / ConfigEdit |
+| 共享 | `GET/POST /shares`、`GET/PATCH/DELETE /shares/{id}` | ShareConfig |
 | 存储只读 | `GET /storage/devices`、`GET /storage/pools`、`GET /storage/pools/{id}` | StorageView |
 | 存储高危 | `POST /storage/pools/plan`、`POST /storage/pools`、`POST /storage/pools/import`、`POST .../{id}/mount|unmount|scrub|destroy`、`DELETE .../{id}`、`POST /storage/devices/{stable_id}/wipe` | StorageDestructive / MountControl |
 | 文件 | `GET/PUT/DELETE /storage/pools/{id}/files`、`GET .../files/content`、`POST .../dirs` | FileRead / FileWrite |
@@ -346,6 +347,7 @@ erDiagram
   USERS ||--o{ GROUP_MEMBERS : "member"
   GROUPS ||--o{ GROUP_MEMBERS : "contains"
   POOLS ||--o{ POOL_MEMBERS : "has"
+  POOLS ||--o{ SHARES : "exposes"
   USERS ||--o{ TASKS : "owner（逻辑关联，无 FK）"
 
   USERS {
@@ -417,6 +419,21 @@ erDiagram
     text stable_id_kind
     text role
     text added_at
+  }
+  SHARES {
+    text id PK
+    text name UK
+    text protocol
+    text pool_id FK
+    text path
+    int read_only
+    int guest_ok
+    int enabled
+    text comment
+    text allowed_users
+    text allowed_groups
+    text created_at
+    text updated_at
   }
 ```
 
@@ -615,7 +632,7 @@ flowchart LR
 | 用户 | CRUD、组、host_uid/host_gid 映射 | 与宿主机系统用户/组的自动同步 |
 | 存储 | 设备发现、SMART、系统盘三级保护、ext4/Btrfs 创建/导入/挂载/卸载/scrub/销毁/wipefs、任务执行 | 完全清零、Btrfs 子卷/快照/balance/device add-remove、池自动对账 |
 | 文件 | 浏览/上传/下载/新建/删除回收站、UID/GID + caps、符号链接防护 | 回收站恢复/30 天清理、重命名/移动/复制、WebDAV |
-| 共享 | — | Samba / NFS / WebDAV 全部 |
+| 共享 | 基础完成 | SMB 配置生成/reload、WebDAV、FTP；Samba 密码代管、ACL、NFS、WebDAV LOCK/PROPPATCH、FTP TLS 待补 |
 | 应用 | — | Docker 检测/容器管理/Compose/Catalog |
 | 发布 | 安装脚本、systemd、Debian 容器验证、双架构 CI | Updater、GitHub Releases、签名 |
 
@@ -625,16 +642,16 @@ flowchart LR
 
 | 债务 | 现状 | 风险/影响 |
 |---|---|---|
-| `storage.strict_pool_root` 只有配置与设置项 | Helper 没有读取该值，也没有强制池根 | 严格模式目前**不可用**；systemd 注释里的 drop-in 不会自动生效 |
+| `storage.strict_pool_root` 已生效 | Helper 启动时读取并拒绝池根外挂载；Core 侧仍建议在计划阶段提前提示 | 需重启 Helper 才生效 |
 | 会话在内存 | 重启后所有用户重新登录；多实例不共享 | 单实例可接受，但对“升级不踢人”和多副本不友好 |
 | `sessions` 表指向 `admin_users` | 旧表遗留，实际未写入 | 未来切持久化会话时要补迁移到 `users` |
-| Helper 直接信任 Core 传来的 `uid/gid` | Helper 只重算路径/票据，没有本地用户映射表 | Core 被攻破后可冒充池内任意用户读写文件；ADR-0003 要求的“Helper 校验用户映射”尚未真正落地 |
+| Helper 身份映射 | Helper 读取 root-owned `identity.map`，文件操作以 `user_id` 查表并校验 uid/gid | Core 仍可对**已映射**用户发起文件 RPC；彻底隔离需要 per-session 证明，当前未实现 |
 | 文件权限的生产路径缺少 root 集成测试 | 单元测试跑在非 root 开发分支；CI 不以 root 跑 | `setfsuid + caps` 分支需要一次特权容器/真机验证 |
 | 上传覆盖无 UI | 后端 `overwrite=false` 默认拒绝，Web 没有覆盖确认 | 同名文件需要先删除；后续补“冲突 → 覆盖”对话框 |
 | 回收站清理未实现 | 元数据已写，文件保留 | 30 天/5% 策略、恢复/永久删除接口待补 |
 | TLS 未启用 | 配置只解析，Core 监听 HTTP | 生产必须由反向代理或 P5 本地 CA 终止 TLS |
 | 大文件走分块 RPC | 512 KiB/块，10 GB 约 2 万次 RPC | 局域网可用；高延迟/高吞吐场景再上独立流通道 |
-| 共享/应用完全缺失 | 只有前端占位页 | 不属于 P2/P3 已完成范围 |
+| 共享协议限制 | SMB 密码未代管；WebDAV 无 LOCK/PROPPATCH；FTP 无 TLS，RETR/STOR 用 512 MiB 内存缓冲 | 见 ADR-0020；大文件/Windows WebDAV 体验待补 |
 
 ---
 
