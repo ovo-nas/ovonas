@@ -193,25 +193,35 @@ ensure_user() {
 
 # 目录模式遵循 tmpfiles.d/ovonas.conf：一般 0750，数据库/备份/日志 0700。
 ensure_directories() {
-  log "创建目录骨架（属主 ${NAS_USER}:${NAS_GROUP}）"
-  local entry path mode
-  while IFS='|' read -r path mode; do
+  log "创建目录骨架（按最小权限设置属主）"
+  local entry path mode owner group
+  while IFS='|' read -r path mode owner group; do
     [[ -n "$path" ]] || continue
-    run install -d -o "${NAS_USER}" -g "${NAS_GROUP}" -m "$mode" "$path"
+    run install -d -o "$owner" -g "$group" -m "$mode" "$path"
   done <<'EOF'
-/etc/ovonas|0750
-/etc/ovonas/certificates|0750
-/etc/ovonas/catalogs|0750
-/var/lib/ovonas|0750
-/var/lib/ovonas/database|0700
-/var/lib/ovonas/apps|0750
-/var/lib/ovonas/catalog|0750
-/var/lib/ovonas/backups|0700
-/var/lib/ovonas/tasks|0750
-/var/log/ovonas|0700
-/run/ovonas|0750
-/srv/ovonas-data|0750
+/etc/ovonas|0750|root|nas
+/etc/ovonas/certificates|0750|root|nas
+/etc/ovonas/catalogs|0750|root|nas
+/var/lib/ovonas|0750|root|nas
+/var/lib/ovonas/database|0700|nas|nas
+/var/lib/ovonas/apps|0750|root|nas
+/var/lib/ovonas/catalog|0750|root|nas
+/var/lib/ovonas/backups|0700|nas|nas
+/var/lib/ovonas/tasks|0750|nas|nas
+/var/log/ovonas|0750|root|nas
+/run/ovonas|0750|root|nas
+/srv/ovonas-data|0750|root|nas
 EOF
+
+  # 审计日志由 Core（nas）与 Helper（root）双写；目录只允许 root/nas 进入，
+  # 文件用 0660 让两者都能追加，不能靠“谁先创建”决定权限。
+  local audit_log="/var/log/ovonas/audit.log"
+  if [[ -e "$audit_log" ]]; then
+    run chown root:"${NAS_GROUP}" "$audit_log"
+    run chmod 0660 "$audit_log"
+  else
+    run install -m 0660 -o root -g "${NAS_GROUP}" /dev/null "$audit_log"
+  fi
 
   # 程序目录必须属于 root：Helper 从这里以 root 运行，不能让 nas 替换二进制。
   run install -d -o root -g root -m 0755 "${LIB_DIR}"

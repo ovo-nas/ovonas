@@ -710,3 +710,4 @@ flowchart LR
 - ADR：[`adr/README.md`](adr/README.md)
 - 部署：[`../deploy/README.md`](../deploy/README.md)
 - 文件 API：[`adr/0019-file-api.md`](adr/0019-file-api.md)
+- 安全审计：[`security-audit-2026-12-16.md`](security-audit-2026-12-16.md)

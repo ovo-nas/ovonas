@@ -1,0 +1,183 @@
+# ovoNAS 安全审计报告（2026-12-16）
+
+- 范围：仓库当前 `main`（`6ccd1b2` 及其工作区修复）、全部 Rust crate、Web 前端、`deploy/`
+- 方法：
+  1. 源码逐模块审查（RPC/票据/PAM/存储/文件/共享/Core API/systemd/安装脚本）；
+  2. 静态扫描（`unsafe`、`Command::new`、`std::fs`、panic/unwrap、权限与路径拼接）；
+  3. 在本地 KVM 的 Debian 12（4 vCPU / 4 GiB，systemd + PAM）中做动态验证；
+  4. `cargo test --workspace --all-targets`、`cargo clippy --workspace --all-targets -- -D warnings`。
+
+> 本报告中的“已修复”均已在工作区实现并通过测试；标“未修复/残余”的条目仍建议后续处理。
+> 动态验证使用独立 VM（`ovonas-audit`），验证后已恢复关键权限设置。
+
+---
+
+## 1. 结论摘要
+
+| 级别 | 数量 | 说明 |
+|---|---|---|
+| Critical | 3 | 可绕过 PAM 票据、任意文件读、审计日志权限/篡改 |
+| High | 8 | 会话吊销、目录属主、NFS 白名单、挂载路径、限流内存、WebDAV/FTP 认证、凭据切换恢复 |
+| Medium | 12 | 路径/符号链接加固、FTP REST、共享根 stat、运行时接口鉴权、CORS、密码清零等 |
+| Open/剩余 | 7 | settings 写回被沙箱阻止、首次安装无管理员、IdentityPut 无票据、风险扫描可绕过等 |
+
+**没有发现**：SQL 注入、Shell 注入（Helper 不使用 shell）、`unsafe` 代码、直接的路径穿越写入（文件 API / Helper 文件层）。
+
+---
+
+## 2. Critical
+
+### SEC-001 Helper 票据签名密钥可被 `nas` 替换 → 绕过 PAM 伪造任意票据（已修复）
+
+- 位置：`deploy/tmpfiles.d/ovonas.conf`、`deploy/install.sh`、`crates/ovonas-rpc/src/ticket.rs`
+- 原因：`/var/lib/ovonas` 属主是 `nas:nas`，`helper-ticket.key` 虽然 0600 root，但 `nas` 拥有目录，可以 `unlink` 后写入已知内容；Helper 启动时只读文件内容，不校验属主/权限/符号链接。
+- 动态验证（修复前）：
+  - `sudo -u nas` 写入 32 字节 `A` 作为 key；
+  - 重启 Helper 后，用该 key 伪造 `disk_wipe` 票据调用 `consume_ticket`；
+  - 返回 `{"result":"ticket_accepted", ...}`。
+- 修复：
+  - `/var/lib/ovonas` 改为 `root:nas 0750`，`nas` 不再能创建/删除其中的 key；
+  - `TicketSigner::load_or_create` 拒绝符号链接/非普通文件、拒绝 group/other 权限、使用 `O_NOFOLLOW` 打开、校验长度 ≥ 32 字节；
+  - 增加单元测试 `key_file_permissions_and_symlink_are_rejected`。
+- 动态复测：同样伪造请求返回 `rpc.ticket_invalid（令牌签名无效）`；`nas` 无法删除/替换 key。
+
+### SEC-002 Catalog 路径穿越与符号链接 → 任意可读文件泄露（已修复）
+
+- 位置：`crates/ovonas-core/src/catalog.rs`
+- 原因：
+  - `deployment.compose` 直接 `path.join(compose_name)`，`../../../../../etc/ovonas/config.toml` 通过 `starts_with` 词法检查；
+  - `scan_dir` 使用 `path.is_dir()` 跟随符号链接目录；
+  - `README.md`/compose 读取跟随符号链接。
+- 动态验证（修复前）：在 `/var/lib/ovonas/catalog/evil/app.yaml` 设置 `compose: ../../../../../etc/ovonas/config.toml`，普通 ReadOnly 用户可 `GET /api/v1/apps/evil` 得到 5410 字节配置内容（包含 `pam_service`、路径等）。
+- 修复：
+  - `safe_join` 只允许单个普通文件名，拒绝绝对路径/`..`/子目录；
+  - `scan_dir` 跳过符号链接目录与符号链接 `app.yaml`；
+  - `read_under` 使用 `canonicalize` 后校验目标仍在 app 目录内；
+  - 增加 `safe_join_rejects_traversal` 测试。
+- 动态复测：同一恶意 app 返回 `compose_len 0`。
+
+### SEC-003 审计日志权限/属主错误：Core 无法写入且 `nas` 可篡改（已修复）
+
+- 位置：`deploy/tmpfiles.d/ovonas.conf`、`deploy/install.sh`、`crates/ovonas-core/src/audit.rs`、`crates/ovonas-helper/src/audit.rs`
+- 原因：
+  - `/var/log/ovonas` 为 `nas:nas 0700`，Helper（root）先创建 `audit.log` → `root:root 0644`，Core（nas）打开报 `Permission denied`；
+  - 目录属于 `nas`，Core/被攻破的 `nas` 可删除、替换日志（符号链接可诱导 Helper 以 root 追加到任意文件）；
+  - 两个进程用 `writeln!` 追加，可能拆分为多次 write 造成 JSONL 交错。
+- 动态验证（修复前）：登录后 Core 日志出现 `审计日志文件不可写 ... Permission denied`；`audit.log` 为 `644 root:root`。
+- 修复：
+  - `/var/log/ovonas` 改为 `root:nas 0750`，`audit.log` 由 tmpfiles/install 预建为 `root:nas 0660`；
+  - Core/Helper 打开时使用 `O_NOFOLLOW` + 0660，Helper 必要时 `fchown` 到 `nas` 组；
+  - 单行 `write_all` 一次写入；
+  - 动态复测：Core 正常追加，`nas` 无法在目录中创建/删除文件。
+
+---
+
+## 3. High
+
+### SEC-004 停用/改密/改角色后旧会话仍有效（已修复）
+
+- 位置：`crates/ovonas-core/src/api/users.rs`
+- 验证（修复前）：创建 `bob` 并登录；管理员 PATCH `disabled:true` 后，用 `bob` 的旧 Cookie 请求 `/api/v1/system/info` 仍返回 `200`。
+- 修复：`PATCH /users/{id}` 检测密码/角色/停用变更后调用 `sessions.revoke_user(updated.id)`。
+- 动态复测：停用后同一 Cookie 返回 `401 auth.unauthenticated`，日志记录 `revoked=1`。
+
+### SEC-005 `/etc/ovonas`、`/run/ovonas`、`/srv/ovonas-data` 属主为 `nas`（已修复）
+
+- 位置：`deploy/tmpfiles.d/ovonas.conf`、`deploy/install.sh`
+- 风险：
+  - `nas` 拥有 `/etc/ovonas`，可替换 `config.toml`（影响下一次 Helper 重启的严格模式/路径）；
+  - 拥有 `/run/ovonas`，可删除/替换 `helper.sock`；
+  - 拥有 `/srv/ovonas-data`，可篡改池根目录/符号链接。
+- 修复：上述目录改为 `root:nas 0750`；`/var/lib/ovonas` 改为 `root:nas`，仅 `database`/`backups`/`tasks` 归 `nas`；`/var/lib/ovonas/database` 保持 `0700 nas:nas`。
+- 动态复测（安装新脚本后）：`sudo -u nas` 无法在 `/etc/ovonas`、`/run/ovonas`、`/var/lib/ovonas`、`/var/log/ovonas` 创建文件；`database` 仍可写。
+
+### SEC-006 NFS `exportfs` 不在命令白名单（已修复）
+
+- 位置：`crates/ovonas-helper/src/commands.rs`
+- 现象：`validate_command` 有 `"exportfs"` 分支，但 `ALLOWED_PROGRAMS` 未列出，NFS 应用永远被拒绝（`storage.command_rejected`）。
+- 修复：加入 `exportfs`，测试白名单数量更新为 13；并保留 `exportfs` 仅允许 `-ra/-r`。
+
+### SEC-007 存储挂载点保留前缀不完整（已修复）
+
+- 位置：`crates/ovonas-helper/src/commands.rs`、`crates/ovonas-helper/src/policy.rs`、`crates/ovonas-helper/src/files.rs`
+- 风险：`validate_mount_point` 只保护 `/proc /sys /dev ... /run`，未保护 `/home /root /var /opt /tmp`；`policy::ensure_mount` 也未拒绝 `..`。恶意/被攻破 Core 可请求把池挂载到 `/home`、`/var/lib/ovonas` 等位置（或严格模式下用 `..` 绕过池根）。
+- 修复：补充保留前缀；`policy::ensure_mount` 与文件 `validate_mount` 拒绝包含 `..` 的挂载路径。
+
+### SEC-008 登录限流表可被随机用户名撑爆内存（已修复）
+
+- 位置：`crates/ovonas-core/src/session/login.rs`、`crates/ovonas-helper/src/throttle.rs`
+- 风险：`LoginThrottle` 按用户名建条目，永不清理（`prune` 从未调用）；`AuthThrottle` 的 `retain` 保留所有 `failures>0` 条目，仍会无限增长。攻击者可发送大量随机用户名导致 OOM。
+- 修复：两个限流器设 `MAX_ENTRIES`（Core 2048 / Helper 1024），超限时只保留锁定条目并淘汰最旧/任意条目，保证内存有界。
+
+### SEC-009 WebDAV / FTP 认证无限流、无审计、可枚举用户名（部分修复）
+
+- 位置：`crates/ovonas-core/src/webdav.rs`、`crates/ovonas-core/src/ftp.rs`
+- 风险：Basic/FTP 密码直接 Argon2 校验，没有失败次数限制，攻击者可并发消耗 CPU/内存；用户不存在时直接返回，存在时间侧信道。
+- 修复：
+  - 复用 Core `LoginThrottle`（按用户名锁定）；
+  - 用户不存在时执行 `dummy_verify` 对齐时间；
+  - 成功/失败更新限流状态。
+- 剩余：WebDAV/FTP 的登录成功/失败尚未写 `audit_events`（Helper 文件操作会写审计）；建议后续补协议认证审计。
+
+### SEC-010 CredentialGuard 失败路径可能把 fsuid/groups/caps 泄漏到线程池（已修复）
+
+- 位置：`crates/ovonas-helper/src/files.rs`
+- 风险：原实现先 `setgroups`/`setfsuid`，再读取/清空 caps；若中途 `?` 返回，未构造 guard，阻塞线程会保留切换后的凭据；`caps::read().ok()` 失败后无法恢复 caps。
+- 修复：先读取 previous fsuid/fsgid/groups/caps，构造 active guard，再做切换；任何失败由 `Drop` 恢复；caps 读取失败直接拒绝；恢复 caps 失败写 `tracing::error!`。
+
+---
+
+## 4. Medium / 加固项
+
+| 编号 | 位置 | 问题 | 状态 |
+|---|---|---|---|
+| SEC-011 | `settings.rs` + systemd | `PATCH /settings` 写 `/etc/ovonas/config.toml` 时因 `ProtectSystem=strict` 返回 500 `Read-only file system`（VM 实测）；且原目录属 nas 导致可替换配置 | 目录已改为 root:nas；**配置写入仍未修复**，需新增 Helper 侧受控写配置（带票据/白名单键）或显式 `ReadWritePaths` 方案 |
+| SEC-012 | `install.sh` / `ovocli` | 全新安装后没有管理员账号，`ovocli` 也没有创建用户命令；VM 中日志显示“admin_users 为空” | **未修复**（功能缺口）；建议安装脚本或 `ovocli init` 提供首次管理员创建 |
+| SEC-013 | `IdentityPut` RPC | Helper 接受 Core 无票据的身份映射更新；Core 被攻破后可把任意 user_id 映射到任意合法宿主机 UID（仍受 NSS/范围/非 root 限制） | 残余风险；目录已保护，但 RPC 无独立授权 |
+| SEC-014 | `ftp.rs` | `put` 忽略 `start_pos`，FTP REST 续传会被当成从头写覆盖 | 已修复：非零 `start_pos` 返回 `CommandNotImplemented` |
+| SEC-015 | `files.rs` | 共享路径为池根（`path=""`）时 WebDAV/FTP 对共享根 `stat` 失败（`open_parent` 拒绝空路径） | 已修复：Helper `stat` 对空路径返回池根元数据 |
+| SEC-016 | `api/runtime.rs` | `/runtime/install` 未提取 `AuthUser`，未认证可调用 | 已修复：要求 `AppManage` |
+| SEC-017 | `app.rs` CORS | dev CORS 未允许 `X-Ovonas-Ticket` / `X-Ovonas-Digest`，跨域重新认证/高危操作失败 | 已修复：加入 allow_headers |
+| SEC-018 | `commands.rs` | `run_with_stdin_inner` 复制密码到普通 `Vec`，未清零 | 已修复：使用 `Zeroizing<Vec<u8>>` |
+| SEC-019 | `ticket.rs` | 已有 key 文件不检查权限/符号链接 | 已修复并加测试（见 SEC-001） |
+| SEC-020 | `identity.rs` | 加载不校验文件类型/模式/条目重复/范围；临时文件名可预测 | 已修复：symlink/mode 检查、shape/重复校验、UUID 临时文件 + `O_NOFOLLOW` |
+| SEC-021 | `audit.rs` | 两进程 `writeln!` 可能交错；Core 打开不拒绝 symlink | 已修复（见 SEC-003） |
+| SEC-022 | `catalog.rs` | 风险扫描仅 substring，`privileged : true`/`privileged: "true"`/YAML alias 可绕过 | **未修复**；建议解析 YAML 后按结构检查 |
+| SEC-023 | `api/health.rs` | 公共 health 错误字符串透出 Helper 连接错误（可能含 socket 路径） | **未修复（低）**；建议仅返回稳定错误码 |
+| SEC-024 | `nfs.rs`/`shares.rs` | 默认 `nfs_clients="*"`；NFS 不使用 `allowed_users/groups`，仅靠 UID/GID | 设计限制；文档已标注，建议 UI 强制显式客户端列表 |
+| SEC-025 | `ftp.rs`/`webdav.rs` | FTP RETR/STOR 512 MiB 内存缓冲；FTP 无 TLS；WebDAV 无 PROPPATCH，FakeLs 内存锁非持久 | 已知限制（ADR-0020） |
+| SEC-026 | `settings.rs` | 备份 `config.toml.bak`/临时文件权限与失败回滚依赖目录；若未来允许写入需重新审计 | 未修复（与 SEC-011 一起处理） |
+| SEC-027 | `smb.rs`/`nfs.rs` | 原子写临时文件名固定 `.tmp`，并发 apply 可能竞争；配置目录 root-owned 后风险降低 | 建议改用唯一临时文件 + `create_new` |
+| SEC-028 | `runtime.rs` | Docker 只读探测直接 `Command::new("docker")`，绕过 `CommandExecutor` 白名单（参数固定、env_clear、超时） | 残余加固项 |
+| SEC-029 | `deploy/pam.d/ovonas` | `@include common-auth` 在部分发行版可能包含 `pam_faillock`，与 Core 锁定重复 | 文档已提示；需按发行版确认 |
+| SEC-030 | 文件 API/Helper | 路径锁（ADR-0011）尚未实现；并发删除/上传/重命名依赖原子 rename/renameat2 | 完整性风险，建议后续补路径锁 |
+
+---
+
+## 5. 动态验证记录（KVM）
+
+环境：Debian 12（内核 6.1 cloud），4 vCPU / 4 GiB，systemd，`ovonas-core` 以 `nas` 运行、`ovonas-helper` 以 root 运行，PAM service `ovonas`。
+
+| 测试 | 结果 |
+|---|---|
+| PAM 二次认证（`tester/testpass`） | `POST /auth/reauth` 200，返回票据 |
+| 文件 API 列表/上传 | 200，文件以 uid 1000 落盘 |
+| 越权读取 root 0600 文件 | `GET /files/content?path=secret.txt` → 403 `auth.forbidden`（Helper fsuid+caps 生效） |
+| 伪造票据（替换 key 后） | 修复前 `ticket_accepted`；修复后 `rpc.ticket_invalid` |
+| Catalog 路径穿越 | 修复前读到 `/etc/ovonas/config.toml`（5410 字节）；修复后 `compose_len 0` |
+| 审计日志 | 修复前 Core `Permission denied`；修复后 Core/Helper 均可追加 |
+| 停用用户旧会话 | 修复前 200；修复后 401 |
+| `/etc/ovonas`、`/var/lib/ovonas`、`/run/ovonas`、`/var/log/ovonas` 的 nas 写权限 | 修复后全部被拒绝；`/var/lib/ovonas/database` 仍可写 |
+| settings PATCH | 返回 500 `配置备份失败：Read-only file system`（见 SEC-011） |
+| 新安装管理员 | 日志显示 `admin_users 为空`（见 SEC-012） |
+
+---
+
+## 6. 建议的后续处理顺序
+
+1. **SEC-011**：实现 Helper 侧的配置写回（只接受白名单键 + 独立校验，必要时要求票据），恢复 `/settings` 写入并保持 `/etc/ovonas` root-owned。
+2. **SEC-012**：安装脚本/`ovocli init` 提供首管理员创建，避免部署后无法登录。
+3. **SEC-013**：给 `identity_put/remove` 增加票据或 root-owned 管理通道，关闭 Core 无票据改映射的残余风险。
+4. **SEC-022/026/027/028**：YAML 结构化风险扫描、唯一临时文件、统一 Docker 执行器。
+5. **SEC-029/030**：按发行版核对 PAM、补文件路径锁与协议认证审计。
+6. 保持 WebDAV/FTP TLS、FTP 流式传输、WebDAV PROPPATCH 等已知功能缺口在后续版本处理。
