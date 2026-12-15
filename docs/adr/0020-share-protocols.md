@@ -52,8 +52,9 @@ Helper 会扩大 root 攻击面；全部放 Core 又会让 Core 直接读用户�
    UID/GID 与 `openat` 边界，等于新增第二个特权文件服务。
 3. **给 Samba 配置 `force user`**：否决。会让所有 SMB 用户以同一 UID 访问，
    丢失多用户隔离。
-4. **NFS 也放进本 ADR**：暂缓。NFS 依赖内核导出表与客户端 UID 映射，
-   与 SMB/WebDAV/FTP 的配置模型不同，后续单独决策。
+4. **NFS 也放进本 ADR**：2026-12-15 已按同一模式补齐：共享协议增加 `nfs`，
+   Helper 生成 `/etc/exports.d/ovonas.exports` 并执行 `exportfs -ra`；
+   客户端列表按共享 `nfs_clients` 生成，权限仍由目标 UID/GID 判定。
 
 ## 参考
 

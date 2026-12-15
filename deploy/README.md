@@ -249,6 +249,17 @@ systemctl show ovonas-helper.service -p User -p AmbientCapabilities
 5. 共享增删改后 Helper 会重写 `/etc/samba/ovonas.d/ovonas-shares.conf` 并执行
    `smbcontrol smbd reload-config`；`reloaded=false` 通常表示 smbd 未运行。
 
+### NFS
+
+1. 宿主机安装 `nfs-kernel-server`（ovoNAS 不自动安装软件包）。
+2. `[shares].nfs_enabled = true`；Core 把 NFS 共享写入
+   `/etc/exports.d/ovonas.exports`（由 Helper 以 root 写入），并执行
+   `exportfs -ra`。
+3. 每个共享的 `nfs_clients` 是空格分隔的客户端列表，例如
+   `192.168.1.0/24 10.0.0.5`；默认 `*`（请按网络环境收紧）。
+4. NFS 使用客户端 UID 映射（`sec=sys`），文件权限由目标 UID/GID 判定；
+   ovoNAS 的 `allowed_users/groups` 不参与 NFS 导出过滤。
+
 ### WebDAV / FTP
 
 - 在 `[shares]` 打开 `webdav_enabled` / `ftp_enabled` 并设置监听地址；

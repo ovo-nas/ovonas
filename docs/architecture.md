@@ -434,6 +434,7 @@ erDiagram
     text comment
     text allowed_users
     text allowed_groups
+    text nfs_clients
     text created_at
     text updated_at
   }
@@ -628,14 +629,14 @@ flowchart LR
 
 | 层 | 已完成 | 缺口 |
 |---|---|---|
-| 契约 | config/error/rpc/audit/auth/task、27 个 RPC | 应用/共享相关契约未定 |
+| 契约 | config/error/rpc/audit/auth/task、37 个 RPC | 共享 NFS/SMB 密码与运行时契约已补齐 |
 | 传输 | Unix socket、SO_PEERCRED、帧、HMAC 票据、socket activation | 大文件独立流通道（当前分块 RPC） |
 | 认证 | Argon2id、Cookie/CSRF、会话、登录限流、PAM 二次认证 | TLS / 本地 CA（P5） |
 | 用户 | CRUD、组、host_uid/host_gid 映射 | 与宿主机系统用户/组的自动同步 |
 | 存储 | 设备发现、SMART、系统盘三级保护、ext4/Btrfs 创建/导入/挂载/卸载/scrub/销毁/wipefs、任务执行 | 完全清零、Btrfs 子卷/快照/balance/device add-remove、池自动对账 |
-| 文件 | 浏览/上传/下载/新建/删除回收站、UID/GID + caps、符号链接防护 | 回收站恢复/30 天清理、重命名/移动/复制、WebDAV |
-| 共享 | 基础完成 | SMB 配置生成/reload、WebDAV、FTP；Samba 密码代管、ACL、NFS、WebDAV LOCK/PROPPATCH、FTP TLS 待补 |
-| 应用 | — | Docker 检测/容器管理/Compose/Catalog |
+| 文件 | 浏览/上传/下载/新建/重命名/删除回收站、UID/GID + caps、符号链接防护、WebDAV/FTP | 回收站恢复/30 天清理、复制/移动 UI |
+| 共享 | 基础完成 | SMB（配置 + smbpasswd 同步）、NFS、WebDAV、FTP；ACL、WebDAV LOCK/PROPPATCH、FTP TLS 待补 |
+| 应用 | 基础完成 | 运行时只读探测、容器列表、本地 Catalog v1；安装/更新/卸载与 Compose 生命周期待补 |
 | 发布 | 安装脚本、systemd、Debian 容器验证、双架构 CI | Updater、GitHub Releases、签名 |
 
 ---

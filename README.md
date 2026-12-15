@@ -66,7 +66,7 @@ ovoNAS 由 **多个独立仓库** 组成，超项目只负责组合、文档与�
 | P1 基础管理 | 已完成 | 用户与组、系统指标、网络、服务状态、依赖检查、审计查询、设置读写 |
 | 存储执行层 | 已完成 | 高危 RPC（8 方法）+ 命令白名单 + 设备复检 + Task 执行器；完全清零与 Btrfs 增删待补 |
 | 文件访问 | 已完成 | 浏览 / 上传 / 下载 / 新建 / 删除进回收站；Helper 以目标 UID/GID 执行，Core 只流过数据；回收站自动清理与恢复待补 |
-| 共享服务 | 基础完成 | SMB（生成 include + reload）、WebDAV、FTP；Samba 密码代管、ACL、NFS 待补 |
+| 共享服务 | 基础完成 | SMB（生成 include + reload + smbpasswd 同步）、NFS（exports + exportfs -ra）、WebDAV、FTP；ACL、WebDAV LOCK、FTP TLS 待补 |
 | 应用生态 | 基础完成 | Docker/Compose 探测、容器列表、本地 Compose Catalog（app.yaml + 风险扫描）；安装/更新/卸载、Git 拉取与多仓库待补 |
 
 P0 仍在并行开发，上表会随提交变化；以仓库当前代码与 CI 结果为准。
