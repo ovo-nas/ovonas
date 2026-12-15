@@ -191,4 +191,6 @@
 - **SEC-022（已修复）**：`catalog::scan_risks` 改为 `serde_yaml` 结构化扫描，覆盖 `privileged: "true"`、流式写法、注释规避等；YAML 无法解析时保守告警并回退文本扫描。
 - **协议认证审计（已补）**：WebDAV / FTP 登录成功、失败、锁定均写 `auth.webdav.login` / `auth.ftp.login` 审计事件（不记录密码）。
 - **共享修复**：`validate_path("")` 现在允许池根共享（之前会误拒）；NFS 客户端列表拒绝控制字符；新增文件共享管理页面（SMB/WebDAV/FTP/NFS 创建、启停、只读切换、删除）。
-- 仍未处理：`IdentityPut` 独立票据、文件路径锁、FTP 流式/TLS、WebDAV PROPPATCH、risk 之外的运行时加固（Docker 统一执行器）等，见原表。
+- **SEC-025（FTP 缓冲已修复）**：FTP RETR/STOR 改为经 Helper 分块会话流式读写，内存占用固定在单块（约 512 KiB × 4 通道缓冲），取消 512 MiB 整文件内存缓冲；TLS 仍未实现。
+- 文件共享页面补齐允许用户/用户组授权选择。
+- 仍未处理：`IdentityPut` 独立票据、文件路径锁、FTP TLS、WebDAV PROPPATCH、Docker 统一执行器等，见原表。
