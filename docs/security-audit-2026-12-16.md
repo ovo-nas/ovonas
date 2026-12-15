@@ -194,4 +194,6 @@
 - **SEC-025（FTP 缓冲已修复）**：FTP RETR/STOR 改为经 Helper 分块会话流式读写，内存占用固定在单块（约 512 KiB × 4 通道缓冲），取消 512 MiB 整文件内存缓冲；TLS 仍未实现。
 - 文件共享页面补齐允许用户/用户组授权选择。
 - **SEC-028（已修复）**：Docker 只读探测统一走 Helper 命令白名单执行器（`docker` 仅允许 `version --format`、`compose version --short`、`ps -a --format {{json .}}` 四个固定 argv，经 `run_large` 保留完整输出且仍受 4 MiB 上限）；不再在 `runtime.rs` 直接拼装 `tokio::process::Command`。
-- 仍未处理：`IdentityPut` 独立票据、文件路径锁、FTP TLS、WebDAV PROPPATCH 等，见原表。
+- **SEC-030（路径锁已补）**：Helper 文件层增加进程内路径锁与上传租约（`files.rs`）：同一路径并发上传返回 `file.conflict`，上传期间父目录重命名/删除/移入回收站被阻止；上传关闭/中止/会话过期自动释放锁；覆盖写、目录删除与重命名在全局操作锁下串行。
+- **FTP TLS**：配置 `[server.tls] enabled=true` 且提供 `certificate` / `private_key` 时，内置 FTP 启用 FTPS 并强制控制/数据通道 TLS；缺少证书时拒绝以明文启动（fail-closed）。
+- 仍未处理：`IdentityPut` 独立票据、WebDAV PROPPATCH、WebDAV 自身 TLS 等，见原表。
