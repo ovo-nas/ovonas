@@ -181,3 +181,14 @@
 4. **SEC-022/026/027/028**：YAML 结构化风险扫描、唯一临时文件、统一 Docker 执行器。
 5. **SEC-029/030**：按发行版核对 PAM、补文件路径锁与协议认证审计。
 6. 保持 WebDAV/FTP TLS、FTP 流式传输、WebDAV PROPPATCH 等已知功能缺口在后续版本处理。
+
+---
+
+## 7. 后续修复（2026-12-16 第二轮）
+
+- **SEC-011（已修复）**：新增 Helper `ConfigPatch` RPC。Core 的 `/settings` 写回优先交给 Helper 以 root 校验并原子写入；校验规则抽到 `ovonas-common::settings`，Core/Helper 共用白名单（`hostname` / `session_idle_minutes` / `storage.strict_pool_root`）。备份改为 0600，临时文件唯一且 `O_NOFOLLOW`。无 Helper 的测试/开发环境仍走 Core 本地等价实现；生产 systemd 沙箱下由 Helper 落盘。
+- **SEC-012（已修复）**：新增首次安装引导。`GET /api/v1/setup/status` 仅返回 `needs_setup`；`POST /api/v1/setup/admin` 只在用户表为空时创建管理员（进程内互斥 + 锁内复查），自动建立会话并写审计；前端新增 `SetupPage`，首次打开自动进入引导。初始化完成后再次调用返回 409。
+- **SEC-022（已修复）**：`catalog::scan_risks` 改为 `serde_yaml` 结构化扫描，覆盖 `privileged: "true"`、流式写法、注释规避等；YAML 无法解析时保守告警并回退文本扫描。
+- **协议认证审计（已补）**：WebDAV / FTP 登录成功、失败、锁定均写 `auth.webdav.login` / `auth.ftp.login` 审计事件（不记录密码）。
+- **共享修复**：`validate_path("")` 现在允许池根共享（之前会误拒）；NFS 客户端列表拒绝控制字符；新增文件共享管理页面（SMB/WebDAV/FTP/NFS 创建、启停、只读切换、删除）。
+- 仍未处理：`IdentityPut` 独立票据、文件路径锁、FTP 流式/TLS、WebDAV PROPPATCH、risk 之外的运行时加固（Docker 统一执行器）等，见原表。
