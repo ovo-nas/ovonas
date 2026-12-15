@@ -54,6 +54,10 @@ audit_log = "$DEV_DIR/audit.log"
 [storage]
 pool_root = "$DEV_DIR/pool"
 
+[apps]
+catalog_dir = "$DEV_DIR/catalog"
+apps_dir = "$DEV_DIR/apps"
+
 [web]
 dist_dir = "$WEB_DIST"
 CONF

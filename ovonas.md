@@ -1019,13 +1019,13 @@ Core 与 Root Helper 之间使用共享 RPC 协议定义，避免两边接口不
 
 ## P4：应用生态
 
-- [ ] Docker 检测。
+- [x] Docker 检测（runtime 状态 + 容器列表；安装待补）。
 - [ ] Docker 安装管理。
-- [ ] Compose 检测。
-- [ ] Runtime Provider。
-- [ ] Catalog Resolver。
+- [x] Compose 检测（compose version 探测）。
+- [x] Runtime Provider（只读 Docker 适配）。
+- [x] Catalog Resolver（本地目录 v1）。
 - [ ] Git-based Compose Catalog。
-- [ ] 应用安装。
+- [ ] 应用安装（Compose 执行器待补）。
 - [ ] 应用更新。
 - [ ] 应用卸载。
 - [ ] CLI。

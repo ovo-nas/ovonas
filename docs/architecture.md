@@ -204,6 +204,8 @@ flowchart LR
 | 组 | `GET/POST /groups`、`POST/DELETE /groups/{id}/members/{user_id}` | UserManage |
 | 设置 | `GET/PATCH /settings` | ConfigView / ConfigEdit |
 | 共享 | `GET/POST /shares`、`GET/PATCH/DELETE /shares/{id}` | ShareConfig |
+| 运行时 | `GET /runtime`、`GET /runtime/containers`、`POST /runtime/install` | SystemView / AppManage |
+| 应用 | `GET /apps`、`GET /apps/{id}`、`POST /apps/{id}/install` | SystemView / AppManage |
 | 存储只读 | `GET /storage/devices`、`GET /storage/pools`、`GET /storage/pools/{id}` | StorageView |
 | 存储高危 | `POST /storage/pools/plan`、`POST /storage/pools`、`POST /storage/pools/import`、`POST .../{id}/mount|unmount|scrub|destroy`、`DELETE .../{id}`、`POST /storage/devices/{stable_id}/wipe` | StorageDestructive / MountControl |
 | 文件 | `GET/PUT/DELETE /storage/pools/{id}/files`、`GET .../files/content`、`POST .../dirs` | FileRead / FileWrite |
@@ -651,7 +653,8 @@ flowchart LR
 | 回收站清理未实现 | 元数据已写，文件保留 | 30 天/5% 策略、恢复/永久删除接口待补 |
 | TLS 未启用 | 配置只解析，Core 监听 HTTP | 生产必须由反向代理或 P5 本地 CA 终止 TLS |
 | 大文件走分块 RPC | 512 KiB/块，10 GB 约 2 万次 RPC | 局域网可用；高延迟/高吞吐场景再上独立流通道 |
-| 共享协议限制 | SMB 密码未代管；WebDAV 无 LOCK/PROPPATCH；FTP 无 TLS，RETR/STOR 用 512 MiB 内存缓冲 | 见 ADR-0020；大文件/Windows WebDAV 体验待补 |
+| 共享协议限制 | SMB 密码已可由 Core 同步（`smbpasswd -a -s`）；WebDAV 无 LOCK/PROPPATCH；FTP 无 TLS，RETR/STOR 用 512 MiB 内存缓冲 | 见 ADR-0020；大文件/Windows WebDAV 体验待补 |
+| 应用生态限制 | 运行时只读探测 + 容器列表；Catalog 只扫本地目录；安装/更新/卸载未启用 | 需要 Compose 执行器、Task 执行器与 Git 仓库管理（ADR-0021） |
 
 ---
 
