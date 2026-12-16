@@ -196,4 +196,5 @@
 - **SEC-028（已修复）**：Docker 只读探测统一走 Helper 命令白名单执行器（`docker` 仅允许 `version --format`、`compose version --short`、`ps -a --format {{json .}}` 四个固定 argv，经 `run_large` 保留完整输出且仍受 4 MiB 上限）；不再在 `runtime.rs` 直接拼装 `tokio::process::Command`。
 - **SEC-030（路径锁已补）**：Helper 文件层增加进程内路径锁与上传租约（`files.rs`）：同一路径并发上传返回 `file.conflict`，上传期间父目录重命名/删除/移入回收站被阻止；上传关闭/中止/会话过期自动释放锁；覆盖写、目录删除与重命名在全局操作锁下串行。
 - **FTP TLS**：配置 `[server.tls] enabled=true` 且提供 `certificate` / `private_key` 时，内置 FTP 启用 FTPS 并强制控制/数据通道 TLS；缺少证书时拒绝以明文启动（fail-closed）。
-- 仍未处理：`IdentityPut` 独立票据、WebDAV PROPPATCH、WebDAV 自身 TLS 等，见原表。
+- **WebDAV TLS（已补）**：配置 `[server.tls] enabled=true` 且提供 `certificate` / `private_key` 时，内置 WebDAV 服务通过 `tokio-rustls` 提供 HTTPS（证书/私钥加载失败或缺失时拒绝启动明文服务）；未启用时保持原有 HTTP 行为。
+- 仍未处理：`IdentityPut` 独立票据、WebDAV PROPPATCH 等，见原表。
