@@ -198,4 +198,5 @@
 - **FTP TLS**：配置 `[server.tls] enabled=true` 且提供 `certificate` / `private_key` 时，内置 FTP 启用 FTPS 并强制控制/数据通道 TLS；缺少证书时拒绝以明文启动（fail-closed）。
 - **WebDAV TLS（已补）**：配置 `[server.tls] enabled=true` 且提供 `certificate` / `private_key` 时，内置 WebDAV 服务通过 `tokio-rustls` 提供 HTTPS（证书/私钥加载失败或缺失时拒绝启动明文服务）；未启用时保持原有 HTTP 行为。
 - **SEC-013（已修复）**：`IdentityPut` 新映射/变更必须携带 `user.create` 或 `user.update` 票据；Helper 根据 entry 重新计算 `user_identity_digest(op, username, uid, gid)` 后 `verify_and_consume`，不信任 Core 传入的摘要。Core 从 `X-Ovonas-Ticket` 提取票据；前端用户创建改为填写并提交宿主 UID/GID，重新认证摘要绑定 `{username, uid, gid}`。幂等对账无需票据；全新安装身份映射文件不存在时仅允许首条映射无票据（首次管理员引导），写入后关闭例外。修改已有用户的宿主 UID/GID 在 Core 侧同样要求票据。`IdentityRemove` 仍无票据（仅导致 fail-closed 不可用，不构成提权）。
-- 仍未处理：WebDAV PROPPATCH 死属性持久化等，见原表。
+- **WebDAV PROPPATCH（已补）**：启用 `dav-server` 的 `proppatch` 特性并新增迁移 `0006_webdav_properties.sql`；死属性持久化到 SQLite（按 pool + 共享内路径 + 属性名/命名空间唯一），支持 PROPPATCH set/remove、PROPFIND 读取；只读共享拒绝修改；重命名时迁移属性、删除时清理属性。
+- 唯一剩余小项：`IdentityRemove` 无独立票据（仅能造成映射被移除、对应文件访问 fail-closed，不构成提权）。
