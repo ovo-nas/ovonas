@@ -197,4 +197,5 @@
 - **SEC-030（路径锁已补）**：Helper 文件层增加进程内路径锁与上传租约（`files.rs`）：同一路径并发上传返回 `file.conflict`，上传期间父目录重命名/删除/移入回收站被阻止；上传关闭/中止/会话过期自动释放锁；覆盖写、目录删除与重命名在全局操作锁下串行。
 - **FTP TLS**：配置 `[server.tls] enabled=true` 且提供 `certificate` / `private_key` 时，内置 FTP 启用 FTPS 并强制控制/数据通道 TLS；缺少证书时拒绝以明文启动（fail-closed）。
 - **WebDAV TLS（已补）**：配置 `[server.tls] enabled=true` 且提供 `certificate` / `private_key` 时，内置 WebDAV 服务通过 `tokio-rustls` 提供 HTTPS（证书/私钥加载失败或缺失时拒绝启动明文服务）；未启用时保持原有 HTTP 行为。
-- 仍未处理：`IdentityPut` 独立票据、WebDAV PROPPATCH 等，见原表。
+- **SEC-013（已修复）**：`IdentityPut` 新映射/变更必须携带 `user.create` 或 `user.update` 票据；Helper 根据 entry 重新计算 `user_identity_digest(op, username, uid, gid)` 后 `verify_and_consume`，不信任 Core 传入的摘要。Core 从 `X-Ovonas-Ticket` 提取票据；前端用户创建改为填写并提交宿主 UID/GID，重新认证摘要绑定 `{username, uid, gid}`。幂等对账无需票据；全新安装身份映射文件不存在时仅允许首条映射无票据（首次管理员引导），写入后关闭例外。修改已有用户的宿主 UID/GID 在 Core 侧同样要求票据。`IdentityRemove` 仍无票据（仅导致 fail-closed 不可用，不构成提权）。
+- 仍未处理：WebDAV PROPPATCH 死属性持久化等，见原表。
