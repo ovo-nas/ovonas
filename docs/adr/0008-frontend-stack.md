@@ -45,3 +45,10 @@ NAS 上不应该为了跑 UI 而常驻 Node 进程：Node 运行时、依赖树�
 
 - `web/`（源码与构建配置）
 - `crates/ovonas-common/src/config.rs`（`WebConfig.dist_dir`、`dev_origins`）
+
+
+---
+
+## 实施状态（2026-12-18）
+
+前端已从 P0 最小闭环扩展为完整 Demo UI：文件管理、回收站、共享、Docker 运行时探测、应用 Catalog、存储池全生命周期、用户与设置子页（关于/日志/用户/存储）；并新增全宽工作区、自定义下拉、右键菜单、拖拽、框选、快捷键、撤销栈与全局右下角任务提示。详见 `web/README.md`。

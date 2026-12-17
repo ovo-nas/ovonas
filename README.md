@@ -1,227 +1,276 @@
+<div align="center">
+
 # ovoNAS
 
-社区驱动的开源 Linux NAS 管理套件：不发行独立操作系统，也不接管宿主机，
-而是用统一的 API 与管理界面协调 Linux 已有的存储、用户、共享与容器能力。
+**面向 Linux 的轻量、开源、可自托管 NAS 管理套件**
 
-> Open source, secure, community-driven.
+不发行独立操作系统，也不取代宿主机；用一套非特权 Core + root Helper 架构，把 Linux 已有的存储、用户、文件共享、任务与审计能力组织成一个统一、安全、可审计的管理平面。
 
-**当前阶段：P0 骨架（2026-12-09）**。规格见 [`ovonas.md`](ovonas.md)，
-架构决策见 [`docs/adr/`](docs/adr/README.md)。
+[![Status: Demo](https://img.shields.io/badge/status-demo-blue?style=flat-square)](#demo-状态)
+[![Rust](https://img.shields.io/badge/Rust-edition%202024-orange?style=flat-square&logo=rust)](https://www.rust-lang.org/)
+[![React](https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react)](https://react.dev/)
+[![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-green?style=flat-square)](LICENSE)
+
+</div>
+
+---
 
 ## 核心原则
 
-摘自 `ovonas.md` §1，实现中的任何取舍都不得违反：
+> **不擅自转换数据，不隐式销毁数据，不绕过用户授权。**
 
 1. 开源、透明、社区驱动。
-2. 核心服务不依赖任何容器运行时。
+2. Core 不依赖容器运行时即可完成存储、文件、用户与共享管理。
 3. 不擅自修改、转换或迁移用户数据。
-4. 不自动接管宿主机软件包管理。
+4. 不接管宿主机包管理器。
 5. 默认安全，但保留高级用户的控制权。
-6. 尽可能复用 Linux 原生机制和成熟工具。
-7. 所有危险操作必须明确目标、展示影响并获得确认。
-8. Web UI、CLI 和其他客户端共用同一套业务 API。
-9. 不隐藏底层配置，允许用户查看和编辑原始配置。
+6. 尽可能复用 Linux 原生机制与成熟工具。
+7. 所有危险操作明确目标、展示影响、要求重新认证。
+8. Web UI、CLI 与其他客户端共用同一套 `/api/v1`。
+9. 不隐藏底层配置，允许用户查看与编辑原始配置。
 
-一句话概括：**不擅自转换数据，不隐式销毁数据，不绕过用户授权。**
+完整规格见 [`ovonas.md`](ovonas.md)，架构决策见 [`docs/adr/`](docs/adr/README.md)。
 
-## 仓库结构
+---
 
-ovoNAS 由 **多个独立仓库** 组成，超项目只负责组合、文档与部署（ADR-0018）：
+## Demo 状态
 
-| 路径 | 仓库 | 内容 | 说明 |
-|---|---|---|---|
-| `crates/ovonas-common` | `ovo-nas/ovonas-common` | 共享契约 | 配置、错误模型、RPC 消息、任务/审计/权限类型；不依赖任何业务 crate |
-| `crates/ovonas-rpc` | `ovo-nas/ovonas-rpc` | Core ↔ Helper 传输层 | Unix socket、`SO_PEERCRED`、长度前缀帧、PAM 转发、一次性票据 |
-| `crates/ovonas-pam` | `ovo-nas/ovonas-pam` | PAM 密码校验 | 专用 `ovonas` service 校验 sudo 密码；只认证，不碰会话与文件 |
-| `crates/ovonas-core` | `ovo-nas/ovonas-core` | 非特权服务 | API server、会话、RBAC、业务编排、Task Manager、Web 静态托管 |
-| `crates/ovonas-helper` | `ovo-nas/ovonas-helper` | root 特权服务 | 白名单 RPC、设备安全策略、文件访问、审计（不依赖 `core`） |
-| `crates/ovonas-cli` | `ovo-nas/ovonas-cli` | `ovocli` | 只通过 Core 的 `/api/v1` 访问业务 |
-| `crates/ovonas-storage` | `ovo-nas/ovonas-storage` | 存储纯逻辑 | 设备发现、文件系统、挂载计划、系统盘判定；不直接执行特权命令 |
-| `web/` | `ovo-nas/ovonas-web` | 前端源码 | React + TypeScript + Vite，构建产物随 Core 发布 |
-| `deploy/` | 超项目 | 部署资产 | systemd units、socket activation、tmpfiles.d、PAM service、安装脚本 |
-| `docs/` | 超项目 | 文档 | 架构审查与 ADR |
-| `ovonas.md` | 超项目 | 总规格 | 产品边界与已定契约 |
+> 这是一个**可实际部署、可端到端体验的 Demo 版本**，已在 Debian 12 KVM 环境完成动态验证；核心安全边界按生产标准设计，但仍存在尚未开放的后续能力（见「已知边界」）。
 
-二进制名：`ovonas-core`、`ovonas-helper`、`ovocli`。
-`crates/*` 与 `web/` 是 Git submodule；超项目的 `Cargo.toml` 只是一个便于本地
-一次性构建全部 Rust 部件的 workspace，**不是发布物**。
-
-## 当前状态（P0）
-
-| 项目 | 状态 | 备注 |
+| 能力 | 状态 | 说明 |
 |---|---|---|
-| 多仓库布局 + 子模块 | 已完成 | 7 个 crate + web 各自独立仓库，均打 `v0.1.0` |
-| Cargo workspace + CI | 已完成 | 超项目集成 CI + 各子仓库独立 CI |
-| `common` 契约 | 已完成 | 配置、错误码、RPC 消息、任务状态机、审计、RBAC 矩阵 |
-| `rpc` 传输层 | 已完成 | 帧、`SO_PEERCRED`、HMAC 票据、socket activation、优雅关闭 |
-| `pam` 二次认证 | 已完成 | `ovonas-pam` 用专用 PAM service 校验密码；错误密码/锁定/内部错误映射稳定 |
-| `helper` 白名单 | 已完成 | `Ping` / `GetSystemInfo` / `VerifyPassword` / `ConsumeTicket` + 审计落盘 |
-| `core` API | 已完成 | 登录/登出/会话、RBAC、任务列表与 SSE、审计、OpenAPI、SPA 托管 |
-| Task Manager 持久化 | 已完成 | 状态机、重启恢复、目标互斥；执行器留待 P2 |
-| SQLite 迁移与升级备份 | 已完成 | `VACUUM INTO` + 7 份保留 |
-| 审计 | 已完成 | Core 写 SQLite；Helper 写 JSON Lines，`AuditId` 双写关联 |
-| Web UI 最小闭环 | 已完成 | 登录页、系统信息页、API 客户端；lockfile 与 PAM 实现待补 |
-| systemd / socket activation / tmpfiles / PAM | 已完成 | `deploy/` 含 unit、socket、tmpfiles、PAM service、安装/卸载脚本 |
-| `ovocli` | 已完成 | `status` / `system` / `tasks` / `storage` / `files` / `apps` / `services` / `users` / `audit` / `deps` / `doctor` |
-| P1 基础管理 | 已完成 | 用户与组、系统指标、网络、服务状态、依赖检查、审计查询、设置读写 |
-| 存储执行层 | 已完成 | 高危 RPC（8 方法）+ 命令白名单 + 设备复检 + Task 执行器；完全清零与 Btrfs 增删待补 |
-| 文件访问 | 已完成 | 浏览 / 上传 / 下载 / 新建 / 删除进回收站；Helper 以目标 UID/GID 执行，Core 只流过数据；回收站自动清理与恢复待补 |
-| 共享服务 | 基础完成 | SMB（生成 include + reload + smbpasswd 同步）、NFS（exports + exportfs -ra）、WebDAV、FTP；ACL、WebDAV LOCK、FTP TLS 待补 |
-| 应用生态 | 基础完成 | Docker/Compose 探测、容器列表、本地 Compose Catalog（app.yaml + 风险扫描）；安装/更新/卸载、Git 拉取与多仓库待补 |
+| 多仓库架构与独立仓库 | ✅ | 超项目 + 7 个 crate 子仓库 + `ovonas-web` 子仓库 |
+| 首次安装引导 / 登录 / 会话 / CSRF | ✅ | PAM 之外的独立 Web 会话；Argon2id 密码哈希；登录限流 |
+| RBAC 与审计 | ✅ | 角色矩阵；Core/Helper 双写审计；审计查询筛选、分页、清空 |
+| 存储池管理 | ✅ | ext4 单盘、Btrfs 多盘 + Data/Metadata profile（RAID5/6 禁用）；整盘创建/导入 |
+| 存储安全 | ✅ | 稳定标识白名单、系统盘硬锁、强路径校验、危险操作计划校验 |
+| 成员盘离线保护 | ✅ | 自动卸载并标记缺失，设置页主页崩溃告警；盘恢复后自动解除 |
+| 硬件探测与擦除 | ✅ | SMART 只读探测；签名擦除；内部 Rust 整盘写零 |
+| 文件管理 | ✅ | 统一根视图、内部位置栏、固定文件夹、拖拽移动、框选、右键菜单、快捷键 |
+| 回收站 | ✅ | 普通删除进回收站；恢复、永久删除、清空；`Ctrl+Z` 撤销普通操作 |
+| 后台任务 | ✅ | SQLite 持久化状态机、并发 worker、目标互斥、SSE 进度、右下角任务提示恢复 |
+| 文件共享 | ✅ | SMB、NFS、WebDAV（PROPPATCH + TLS）、FTP / FTPS；ACL 与用户组 |
+| 文件并发保护 | ✅ | 路径锁、上传租约、原子写入、流式读写 |
+| 设置页面 | ✅ | 全宽工作区 + 内部分类：关于 / 日志 / 用户 / 存储 |
+| 依赖检查 | ✅ | 只读探测，只给发行版安装提示，不执行包管理器 |
+| 运行时探测 | ✅ | Docker Engine / Compose Plugin / Socket 状态；容器列表只读 |
+| 应用商店 | 🟡 | 本地 Compose Catalog 浏览与风险预审；**安装/更新/卸载接口尚未开放** |
+| Docker 自动安装 | 🟡 | 已移除安装入口；只做探测，安装由宿主机包管理器完成 |
+| 日志归档设置 | 🟡 | 设置弹窗与本地持久化已提供；后台自动归档任务尚未执行 |
+| 系统更新 / 备份分发 / 完整 TLS 管理面 | ⏳ | 后续计划；管理面 HTTPS 建议由反向代理提供 |
 
-P0 仍在并行开发，上表会随提交变化；以仓库当前代码与 CI 结果为准。
+### 已知边界
 
-P0 的验收标准（`ovonas.md` §17）：Core 以 `nas` 运行、Helper 以 root 运行、
-非 `nas` 进程连 socket 被拒、伪造/过期/目标不符的授权被拒、
-NOPASSWD 用户不能绕过重新认证、重启后能看到任务、所有请求有审计。
+- **应用部署未启用**：应用商店当前只读取本地 Catalog、展示 Compose/README 与风险；安装/更新/卸载返回 `app.install_unsupported`。
+- **Docker 只读**：只读取运行时状态和容器列表；不接管已有容器，不提供自动安装或容器编排控制。
+- **日志自动归档**：归档设置保存在浏览器本地，不会自动移动或删除日志；清空日志会同时写入一条 `audit.clear` 记录。
+- **WebDAV LOCK**：当前为进程内锁，不能跨重启持久化；PROPPATCH 死属性已持久化到 SQLite。
+- **NFS**：使用 `sec=sys`（客户端 UID 映射）；`allowed_users/groups` 不参与 NFS 导出过滤，`nfs_clients` 应显式收紧。
+- **Btrfs**：支持多盘与 Data/Metadata profile；RAID5/6 禁用；在线设备增删/扩容 UI 尚未开放。
+- **Core TLS**：Core 管理面当前为 HTTP；WebDAV/FTP 可使用配置证书启用 TLS/FTPS，管理面 HTTPS 建议置于反向代理后。
 
-## 开发快速开始
+---
 
-### 依赖
-
-- Rust stable（`rust-toolchain.toml` 固定，含 `rustfmt` 与 `clippy`；edition 2024 需要 1.85+）
-- Node.js 22（仅前端；Core 运行不需要 Node）
-- Linux（Helper 的特权路径只能在 Linux 上验证）
-
-### 检出
-
-```bash
-git clone --recurse-submodules git@github.com:ovo-nas/ovonas.git
-# 已有工作区补子模块：
-git submodule update --init --recursive
-```
-
-每个部件也可以单独 clone（见各仓库 README），但跨仓库构建需要把它们放在同一父目录下、
-保持 `ovonas-*` 的目录名，因为内部依赖是 `path = "../ovonas-common"` 形式。
-
-### 常用命令
-
-```bash
-cargo fmt --all
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace --all-targets
-cargo check --workspace
-```
-
-只改一个部件时，进入该子仓库执行同样的 `fmt` / `clippy` / `test` 即可；
-它的 CI 会把依赖仓库并列检出。
-
-### 一键体验 Web UI
-
-```bash
-cd web && npm install && npm run build && cd ..
-make dev-ui     # 打开 http://127.0.0.1:8443，账号 admin / 密码 ovonas-dev
-```
-
-`tools/dev-ui.sh` 会生成 `/tmp/ovonas-dev/config.toml`、启动 helper（dev-auth、当前用户）
-与 core，并打印地址与账号；Ctrl-C 停止，数据可随时删除。
-这是**本机体验**模式：Helper 不具特权（`[helper].allow_non_root = true`），
-二次认证使用静态凭据，不能用于生产。
-
-文件管理需要一个存储池记录。开发模式没有真实块设备，可以创建一个指向
-`/tmp/ovonas-dev/pool` 的假池（只用于本机体验）：
-
-```bash
-tools/dev-pool.sh
-# 然后打开 http://127.0.0.1:8443/#/files/00000000-0000-4000-8000-000000000001/
-```
-
-### 多仓库协作
-
-- 跨仓库改动：先在被依赖仓库合并并打 tag（当前基线 `v0.1.0`），再更新依赖方的
-  `path`/`tag`，最后在超项目更新子模块指针（`git submodule update --remote` 或手动提交）。
-- 子模块指针更新是**独立提交**，便于审计"集成验证用的是哪一版部件"。
-- 仓库已发布在 [`github.com/ovo-nas`](https://github.com/ovo-nas)，克隆用 HTTPS 或 SSH：
-  `git clone --recurse-submodules git@github.com:ovo-nas/ovonas.git`。
-- 网络受限时：
-  - HTTPS 不稳定但 SSH 可用（例如 `gh api` 报 `EOF`）：`tools/link-ssh-remotes.sh`
-    把子模块 URL 改为 SSH，推送用 `git remote add github git@github.com:ovo-nas/<repo>.git`；
-  - 完全离线：`tools/link-local-remotes.sh` 指向 `~/.local/share/ovo-nas-remotes`。
-- 推送到 GitHub 组织：`tools/publish-repos.sh`（需 `gh auth login`；
-  若 `gh` 被网络干扰，可用 `curl -4` + token 调 API 建仓，再用 SSH 推送）。
-- 发布签名密钥与 catalog 签名密钥分开（§19-15），各仓库 tag 必须签名。
-
-### 本地跑 Helper（dev-auth）
-
-`dev-auth` 用静态密码替代 PAM，**只用于本地开发与集成测试，绝不能进入发布构建**。
-没有该 feature 时 Helper 默认 fail-closed：所有二次认证都会被拒绝。
-
-```bash
-mkdir -p /tmp/ovonas-dev
-cat > /tmp/ovonas-dev/config.toml <<'EOF'
-[helper]
-socket = "/tmp/ovonas-dev/helper.sock"
-# 本机开发：允许当前用户连接（生产环境由安装脚本写入 nas 的 uid）
-core_uid = 1000
-ticket_key_file = "/tmp/ovonas-dev/ticket.key"
-ticket_ttl_secs = 120
-
-[logging]
-filter = "debug"
-audit_log = "/tmp/ovonas-dev/audit.log"
-EOF
-
-OVONAS_DEV_USER=root OVONAS_DEV_PASSWORD=devpass \
-  cargo run -p ovonas-helper --features dev-auth -- \
-  --config /tmp/ovonas-dev/config.toml
-```
-
-把 `core_uid` 改成 `id -u` 的输出；`OVONAS_DEV_USER` 必须与请求里携带的管理员用户名一致。
-socket 权限固定 `0600`，非该 uid 的进程会被 `SO_PEERCRED` 拒绝——这条在本地也应手动验证一次。
-
-### 前端
-
-```bash
-cd web
-npm install     # 首次生成 package-lock.json；之后请用 npm ci
-npm run dev     # Vite dev server，/api 代理到本地 Core
-npm run build   # typecheck + 产物 web/dist，安装时复制到 /usr/lib/ovonas/web
-```
-
-CI 的 `web.yml` 只有在 `web/package.json` 与 `web/package-lock.json` 都存在时才执行
-`npm ci`；缺 lockfile 时会给出 notice 并跳过，不会把 PR 判红。
-
-## 安全模型概览
+## 架构总览
 
 ```text
 浏览器 / ovocli
-      │  HTTPS + Cookie/CSRF（CLI 每次输入 sudo 密码）
+      │  /api/v1 (JSON, Cookie + CSRF) / SSE 任务进度
       ▼
- ovonas-core（用户 nas，非特权）
-      │  /run/ovonas/helper.sock（0600，SO_PEERCRED）
-      ▼
- ovonas-helper（root，白名单 RPC）
-      │
-      ├─ 设备/挂载/文件系统操作
-      ├─ 用户文件访问（openat + *at，以目标 UID/GID）
-      └─ 审计日志
+ovonas-core  ──非 root（nas）──
+      ├─ session / RBAC / reauth 票据转发
+      ├─ TaskManager（SQLite 状态机 + 并发 worker）
+      ├─ FileAccess / StorageMonitor / Shares / Audit
+      ├─ WebDAV & FTP 内置服务（文件 I/O 仍经 Helper）
+      └─ HelperClient
+             │  Unix socket 0600，SO_PEERCRED，长度前缀帧
+             ▼
+ovonas-helper ──root──
+      ├─ 白名单 RPC（47 个方法，禁止任意 Shell）
+      ├─ 存储安全复检 / 命令白名单执行
+      ├─ openat + *at 文件访问（切换目标 UID/GID）
+      ├─ SMB / NFS 配置生成与服务重载
+      ├─ PAM `ovonas` 二次认证 + 一次性 HMAC 票据
+      └─ 审计日志（SQLite + JSONL）
 ```
 
-- **Core 非特权**：以专用用户 `nas` 运行，不持有 root，不直接执行特权命令，
-  永远不以目标用户身份访问用户数据。
-- **Helper 是唯一特权执行点**：只接受结构化白名单 RPC，不提供任意 Shell；
-  执行前独立复检设备状态与目标标识（禁止 `/dev/sdX` 作为授权目标）。
-- **一次性授权**：高危操作要求输入 sudo 密码，Helper 用 PAM service `ovonas` 校验后
-  在进程内签发绑定「操作 + 目标 + 摘要 + 120 秒 + nonce」的票据，消费即失效；
-  配置了 `NOPASSWD` 的用户同样必须输入密码。详见 [ADR-0002](docs/adr/0002-reauth-via-sudo-password.md)。
-- **审计双写**：Core 与 Helper 各写一份，用同一个 `AuditId` 关联，只追加、不修改；
-  任务结果不能替代审计。
-- **fail-closed**：未初始化（`core_uid = 0`）、未接 PAM、未知 RPC 方法一律拒绝并记录；
-  协议中的未知变体为前向兼容而忽略，但必须写审计，保证滚动升级不会互相打挂。
+### 仓库结构（多仓库 + submodule）
 
-威胁模型与漏洞报告流程见 [`SECURITY.md`](SECURITY.md)。
+| 路径 | 仓库 | 职责 |
+|---|---|---|
+| `crates/ovonas-common` | `ovo-nas/ovonas-common` | 共享契约：配置、错误模型、RPC 类型、任务/审计/权限/摘要 |
+| `crates/ovonas-rpc` | `ovo-nas/ovonas-rpc` | Unix socket、`SO_PEERCRED`、帧协议、PAM 转发、HMAC 票据 |
+| `crates/ovonas-pam` | `ovo-nas/ovonas-pam` | 专用 `ovonas` PAM service 密码校验 |
+| `crates/ovonas-storage` | `ovo-nas/ovonas-storage` | 纯逻辑：设备发现、SMART、文件系统命令计划、挂载解析、系统盘判定 |
+| `crates/ovonas-helper` | `ovo-nas/ovonas-helper` | root 特权执行服务：白名单 RPC、存储/文件/共享/身份/系统探测 |
+| `crates/ovonas-core` | `ovo-nas/ovonas-core` | 非特权服务：API、认证、RBAC、任务、共享服务、审计、Web 托管 |
+| `crates/ovonas-cli` | `ovo-nas/ovonas-cli` | `ovocli`：只通过 Core `/api/v1` 操作 |
+| `web/` | `ovo-nas/ovonas-web` | React 19 + TypeScript + Vite 7 + TanStack Query 前端 |
+| `deploy/` | 超项目 | systemd units、socket activation、tmpfiles、PAM service、安装脚本 |
+| `docs/` | 超项目 | 架构、安全审计、ADR、审查记录 |
+
+---
+
+## 快速体验
+
+### 开发环境一键体验
+
+要求：Linux + Rust stable（`rust-toolchain.toml`，edition 2024）+ Node.js ≥ 20.19。
+
+```bash
+git clone --recurse-submodules git@github.com:ovo-nas/ovonas.git
+cd ovonas
+
+cd web && npm ci && npm run build && cd ..
+make dev-ui
+# 打开 http://127.0.0.1:8443，开发模式账号 admin / 密码 ovonas-dev
+```
+
+`tools/dev-ui.sh` 使用临时目录生成开发配置，启动非特权 Helper 与 Core；Ctrl-C 后数据可随时删除。**开发模式（dev-auth / allow_non_root）不能用于生产。**
+
+### 构建
+
+```bash
+# 后端
+cargo build --release -p ovonas-core -p ovonas-helper -p ovonas-cli
+
+# 前端
+cd web && npm ci && npm run build && cd ..
+```
+
+### 部署到 Debian
+
+```bash
+sudo ./deploy/install.sh --dry-run    # 先查看会做什么
+sudo ./deploy/install.sh              # 幂等安装
+sudo systemctl status ovonas-core ovonas-helper.socket
+```
+
+安装脚本会创建 `nas` 系统用户、目录骨架、systemd units、tmpfiles 与 `/etc/pam.d/ovonas`，并把二进制安装到 `/usr/lib/ovonas/`、Web 静态资源安装到 `/usr/lib/ovonas/web/`。首次打开页面会进入**首次安装引导**创建管理员账号。
+
+完整的目录权限、服务配置、共享配置与故障排查见 [`deploy/README.md`](deploy/README.md)。
+
+---
+
+## 功能与交互亮点
+
+### 存储池
+
+- 设备发现只使用 `/dev/disk/by-id/...` 等稳定标识，禁止用 `/dev/sdX` 作为授权目标。
+- ext4 单盘池与 Btrfs 多盘池（Data/Metadata profile）；系统盘、包含系统数据的盘与未知归属设备默认硬锁。
+- 创建/导入/挂载/卸载/Scrub/擦除/删除存储池全部经过「计划 → 二次认证 → 后台任务」。
+- 删除存储池合并为单一操作：卸载、擦除成员盘签名并删除记录，磁盘回到未使用状态。
+- 成员盘离线自动卸载、标记状态并产生主页告警；磁盘恢复后自动解除并允许重新挂载。
+- 严格模式可通过 `storage.strict_pool_root = true` 将挂载路径限制在 `pool_root` 下。
+
+### 文件管理
+
+- 全宽工作区 + 左侧位置栏：所有文件夹、回收站、存储池、固定文件夹。
+- 固定文件夹支持拖入固定、上下拖动排序、点击跳转、拖文件到固定项直接移动。
+- 支持 `Ctrl/Shift` 多选、`Ctrl+A` 全选、`Ctrl+C/X/V` 复制/剪切/粘贴（可跨池）、框选、拖拽移动、右键菜单。
+- `Delete` 普通删除进入回收站且无需重新认证；`Shift+Delete` 永久删除/清空回收站需要 `file.purge` 票据。
+- 剪切/移动完成后直接清理源路径，不进入回收站。
+- `Ctrl+Z` 撤销上传、新建文件夹、重命名、普通删除、回收站恢复、复制/剪切/移动（永久删除不可撤销）。
+
+### 共享与协议
+
+- SMB：Helper 生成 `/etc/samba/ovonas.d/ovonas-shares.conf`，`smbcontrol smbd reload-config` 重载；用户密码通过 `smbpasswd` 同步。
+- NFS：`/etc/exports.d/ovonas.exports` + `exportfs -ra`，只允许显式客户端列表。
+- WebDAV：`dav-server`，支持 PROPPATCH 死属性持久化与可选 TLS。
+- FTP：`libunftp`，块级流式读写，支持可选 FTPS。
+
+### 任务与提示
+
+- Task Manager：SQLite 持久化、并发 worker、同一目标互斥、SSE 进度、重启后中断恢复。
+- 所有任务进度统一显示在右下角：复制/移动/存储操作/运行时探测等任务自动恢复；完成后显示约 2 秒读条并自动消失。
+- 右下角提示按层级堆叠：任务提示 → 撤销提示 → 操作结果提示，自动避让。
+- 操作结果提示约 2 秒自动隐藏；刷新后未结束任务仍会从 Core `/tasks` 恢复显示。
+
+### 审计与设置
+
+- 审计日志双写 SQLite + JSONL，查询支持结果/类别过滤、分页、总数与详情展开；清空需要管理员二次认证。
+- 设置页采用与文件管理一致的全宽工作区 + 内部分类栏：**关于 / 日志 / 用户 / 存储**。
+- 依赖检查只做只读探测，明确列出缺失项与建议安装命令，不自动执行包管理器。
+- Docker 仅做运行时探测与容器只读列表；安装入口已移除。
+
+---
+
+## 安全模型
+
+```text
+不可信输入：浏览器 / 网络 / Catalog / 上传文件 / 被管理磁盘
+────────────────────────────────────────────
+Core（nas，非特权）：处理业务与不可信输入，不直接执行特权命令
+────────────────────────────────────────────
+Helper（root）：只信 SO_PEERCRED + PAM 校验 + 白名单 + 独立复检
+```
+
+- **Core 永不碰 root**：所有特权操作走 Helper；Core 不直接访问用户文件。
+- **一次性授权**：高危操作输入密码 → Helper PAM `ovonas` 校验 → 签发绑定 `op + target + digest + nonce + TTL≈120s` 的 HMAC 票据 → 消费即失效。
+- **票据防绑定**：前端、Core、Helper 使用同一套 `operation_digest` 规则（规范化 JSON + SHA-256）；目标只能是稳定标识或池 UUID。
+- **文件安全**：Helper 用 `openat` / `*at` 与 `O_NOFOLLOW` 防路径穿越、符号链接逃逸；通过 `CredentialGuard` 临时切换 `fsuid/fsgid/groups` 执行，结束后恢复。
+- **回收站隔离**：`.ovonas-trash` 根目录 root:root `0711`，用户子目录 `0700`；普通列表与直接路径访问都屏蔽回收站目录。
+- **任务安全**：长时间操作不阻塞 API，任务日志/审计不保存票据与密码明文。
+- **依赖与运行时**：Helper 命令白名单不含包管理器；Core 不会自动安装 Docker 或修改宿主机软件包。
+
+详细漏洞报告流程见 [`SECURITY.md`](SECURITY.md)；审计报告见 [`docs/security-audit-2026-12-16.md`](docs/security-audit-2026-12-16.md)。
+
+---
+
+## 常用开发命令
+
+```bash
+make check       # cargo fmt --check + clippy -D warnings + test
+make test        # 全 workspace 测试
+make build       # release 构建 Core / Helper / CLI
+make web         # 构建前端 dist
+make dev-ui      # 一键启动本机体验实例
+```
+
+单独开发某个 crate 时可在对应子仓库运行同样的 fmt / clippy / test；CI 会自动并列检出依赖仓库。跨仓库改动遵循「依赖仓库先合并打 tag → 依赖方更新 → 超项目更新子模块指针」。详见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+
+---
 
 ## 文档索引
 
 | 文档 | 内容 |
 |---|---|
-| [`ovonas.md`](ovonas.md) | 总规格：产品边界、模块、P0–P5 范围、§21 已定契约 |
-| [`docs/架构骨架审查.md`](docs/架构骨架审查.md) | 骨架问题、论证过程与决策依据 |
-| [`docs/adr/README.md`](docs/adr/README.md) | ADR 列表、状态与编号规则 |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | 依赖规则、提交规范、必须通过的检查 |
-| [`SECURITY.md`](SECURITY.md) | 威胁模型、报告方式、支持版本 |
+| [`ovonas.md`](ovonas.md) | 产品规格、边界与 §21 契约 |
+| [`docs/architecture.md`](docs/architecture.md) | 当前实现架构总览（模块、RPC、路由、数据模型、安全与限制） |
+| [`docs/adr/README.md`](docs/adr/README.md) | 21 条 ADR：架构与不可逆决策索引 |
+| [`docs/架构骨架审查.md`](docs/架构骨架审查.md) | 早期架构骨架审查与论证记录 |
+| [`docs/security-audit-2026-12-16.md`](docs/security-audit-2026-12-16.md) | 安全审计、修复与 KVM 动态验证 |
+| [`deploy/README.md`](deploy/README.md) | Debian 部署、systemd、PAM、共享服务与排障 |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | 贡献指南、依赖规则与检查清单 |
+| [`SECURITY.md`](SECURITY.md) | 威胁模型、漏洞报告流程与部署最小要求 |
+| [`crates/ovonas-common/README.md`](crates/ovonas-common/README.md) | 共享契约 |
+| [`crates/ovonas-rpc/README.md`](crates/ovonas-rpc/README.md) | Core ↔ Helper RPC 传输层 |
+| [`crates/ovonas-pam/README.md`](crates/ovonas-pam/README.md) | PAM 二次认证实现 |
+| [`crates/ovonas-storage/README.md`](crates/ovonas-storage/README.md) | 存储纯逻辑库 |
+| [`crates/ovonas-helper/README.md`](crates/ovonas-helper/README.md) | Root Helper 特权服务 |
+| [`crates/ovonas-core/README.md`](crates/ovonas-core/README.md) | Core 非特权服务 |
+| [`crates/ovonas-cli/README.md`](crates/ovonas-cli/README.md) | 统一 CLI `ovocli` |
+| [`web/README.md`](web/README.md) | 前端架构、路由与设计语言 |
+
+---
+
+## 路线图
+
+- [ ] Runtime Provider 接入：Docker 安装/启动、Compose 应用部署、更新与卸载
+- [ ] 日志自动归档后台任务（当前仅保存归档配置）
+- [ ] Core 本地 CA / HTTPS 管理面与证书轮换
+- [ ] Btrfs 在线设备增删、Balance 与扩容向导
+- [ ] 完整备份/恢复与发布物签名分发
+- [ ] 更多系统设置页面（网络、服务、原始配置编辑器）
+- [x] 存储池全生命周期、离线自动卸载与主页告警
+- [x] 文件管理、回收站、后台任务、撤销与拖拽固定
+- [x] SMB / NFS / WebDAV / FTP(S) 与 ACL
+- [x] 审计日志筛选/分页/清空与设置子页拆分
+
+---
 
 ## 许可证
 
 [AGPL-3.0-or-later](LICENSE)（SPDX：`AGPL-3.0-or-later`）。
+
 网络分发修改后的版本时，必须按 AGPL 提供对应源码。

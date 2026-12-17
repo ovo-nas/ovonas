@@ -1,5 +1,7 @@
 # ovoNAS 安全审计报告（2026-12-16）
 
+> 历史审计记录。各项的最终修复状态以文末「后续修复」与「Demo 基线补充（2026-12-18）」为准。
+
 - 范围：仓库当前 `main`（`6ccd1b2` 及其工作区修复）、全部 Rust crate、Web 前端、`deploy/`
 - 方法：
   1. 源码逐模块审查（RPC/票据/PAM/存储/文件/共享/Core API/systemd/安装脚本）；
@@ -200,3 +202,17 @@
 - **SEC-013（已修复）**：`IdentityPut` 新映射/变更必须携带 `user.create` 或 `user.update` 票据；Helper 根据 entry 重新计算 `user_identity_digest(op, username, uid, gid)` 后 `verify_and_consume`，不信任 Core 传入的摘要。Core 从 `X-Ovonas-Ticket` 提取票据；前端用户创建改为填写并提交宿主 UID/GID，重新认证摘要绑定 `{username, uid, gid}`。幂等对账无需票据；全新安装身份映射文件不存在时仅允许首条映射无票据（首次管理员引导），写入后关闭例外。修改已有用户的宿主 UID/GID 在 Core 侧同样要求票据。`IdentityRemove` 仍无票据（仅导致 fail-closed 不可用，不构成提权）。
 - **WebDAV PROPPATCH（已补）**：启用 `dav-server` 的 `proppatch` 特性并新增迁移 `0006_webdav_properties.sql`；死属性持久化到 SQLite（按 pool + 共享内路径 + 属性名/命名空间唯一），支持 PROPPATCH set/remove、PROPFIND 读取；只读共享拒绝修改；重命名时迁移属性、删除时清理属性。
 - 唯一剩余小项：`IdentityRemove` 无独立票据（仅能造成映射被移除、对应文件访问 fail-closed，不构成提权）。
+
+
+---
+
+## 8. Demo 基线补充（2026-12-18）
+
+- 审计查询扩展：`/audit/events` 支持 `outcome`、`module`、limit/offset 并返回 `total`；清空 `/audit/clear` 需要 `ConfigEdit` 权限 + `audit.clear` 一次性票据（Helper `ConsumeTicket`），清空 SQLite 表和 JSONL 文件后写入一条 `audit.clear` 审计记录。
+- 回收站文件权限修复：`.ovonas-trash` 根目录 root:root `0711`，用户目录/元数据目录 `0700`；普通列表与直接路径访问屏蔽 `.ovonas-trash`。
+- 文件普通删除不再要求二次认证（仅移入回收站）；永久删除/清空回收站/批量永久删除仍必须 `file.purge` 票据，Helper 独立校验。
+- 剪切/移动任务成功后通过 `file_move_cleanup` 直接清理源路径，不再把源移入回收站；该 RPC 不暴露为 Core 业务 API，仅后台任务执行器调用并写审计。
+- 成员盘离线：Core `storage_monitor` 每 5 秒只读扫描；缺失时调用 Helper `storage_auto_unmount`（路径策略 + 挂载源/fstype 校验 + lazy `umount -l` + 审计），标记 `missing` 并在 `storage_alerts` 生成可关闭告警；磁盘恢复后清除告警并允许重新挂载。
+- Btrfs 多设备：UUID 映射同时扫描 `/sys/fs/btrfs/<uuid>/devices`，修复非 by-uuid 成员被误判为 `storage.device_busy` 的问题。
+- 运行时/依赖：Docker 只读探测统一走 Helper 白名单执行器；移除 podman 遗留依赖；运行自动安装与商店部署接口仍然关闭并返回明确错误码。
+- 仍建议后续关注：`IdentityRemove` 无独立票据、WebDAV LOCK 持久化、NFS ACL/客户端默认收紧、审计日志归档后台任务、严格模式部署说明。

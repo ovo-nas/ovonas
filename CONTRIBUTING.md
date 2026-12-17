@@ -13,14 +13,14 @@
 
 - Linux + Rust stable（`rust-toolchain.toml` 已固定工具链与组件）。
 - Node.js 22（仅前端）。
-- 前端与 Core 的联调方式见 `README.md`。
+- 前端与 Core 的联调方式见 `README.md` 与 `web/README.md`。
 
 ## 仓库结构
 
 ovoNAS 采用多仓库布局（ADR-0018）：
 
 - 超项目 `ovo-nas/ovonas`：`docs/`、`deploy/`、`ovonas.md` 与本地 workspace 清单；
-- 部件仓库 `ovo-nas/ovonas-{common,rpc,core,helper,cli,storage}` 与 `ovo-nas/ovonas-web`，
+- 部件仓库 `ovo-nas/ovonas-{common,rpc,pam,storage,helper,core,cli}` 与 `ovo-nas/ovonas-web`，
   以 Git submodule 挂在超项目下；
 - 每个部件自包含，内部依赖写成 `path = "../ovonas-common"`，因此本地必须并列检出；
 - 跨仓库改动遵循「被依赖仓库先合并并打 tag → 依赖方更新 → 超项目更新子模块指针」。
@@ -42,6 +42,10 @@ ovoNAS 采用多仓库布局（ADR-0018）：
 新增跨进程数据结构时，**先**放进 `ovonas-common`（`crates/ovonas-common`），再在两侧使用。
 需要新的 crate 时，先写 ADR 说明边界，并新建独立仓库，不要塞进已有部件。
 
+## 当前 Demo 范围（2026-12-18）
+
+代码已覆盖认证引导、RBAC、存储池全生命周期、文件管理与回收站、后台任务、SMB/NFS/WebDAV/FTP(S)、审计日志、设置子页、只读依赖/运行时探测。尚未开放的能力（应用安装/更新/卸载、Docker 自动安装、后台自动归档、Btrfs 在线扩容、Core 内置 TLS 等）在 README「已知边界」列出；提交相关功能时不要通过伪造结果绕过未实现接口。
+
 ## 提交规范
 
 提交信息使用 Conventional Commits 前缀：
@@ -57,7 +61,7 @@ chore(ci): 缓存 cargo registry
 
 - 一个提交只做一件事；格式化改动单独提交，便于 review。
 - 描述写"为什么"，代码本身说明"怎么做"。
-- 涉及用户可见行为变化时，同步更新 `ovonas.md` 或对应 ADR。
+- 涉及用户可见行为变化时，同步更新对应 README / `docs/architecture.md` / `ovonas.md` 或 ADR。
 
 ## 必须通过的检查
 
@@ -72,7 +76,7 @@ cargo test --workspace --all-targets
 - 不允许 `#[allow(...)]` 压制 clippy 警告来"过关"；确有必要的，需在 PR 中说明原因。
 - 新增逻辑必须有测试；涉及路径、设备标识、票据的，必须有**拒绝路径**的测试
   （越界、符号链接、过期、目标不符），只测成功路径不算完成。
-- 前端改动需 `npm ci && npm run build` 通过。
+- 前端改动需在 `web/` 下通过 `npm run typecheck`、`npm run build`；新增交互需检查键盘可达性、空态与移动端布局。
 
 ## 代码约束
 
@@ -99,6 +103,7 @@ cargo test --workspace --all-targets
 
 ## 文档
 
+- 当前实现口径以根 `README.md` 与 `docs/architecture.md` 为准。
 - 架构级决策写 ADR（模板见 `docs/adr/README.md`），不要只写在 PR 描述里。
 - 中文为主；文件名、代码、命令、错误码保持原文。
 - 品牌写作 `ovoNAS`，技术标识一律小写 `ovonas`（见 ADR-0017）。

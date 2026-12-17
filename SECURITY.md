@@ -79,10 +79,10 @@ Helper（root）：只信 SO_PEERCRED + PAM 校验 + 白名单 + 目标复检
 | 版本 | 状态 | 安全修复 |
 |---|---|---|
 | `main`（开发分支） | 开发中 | 是 |
-| `0.1.x` | P0 骨架，未发布 | 不适用 |
+| `0.1.x` | Demo 基线（`main`） | 随 `main` 修复 |
 | 更早版本 | 不存在 | — |
 
-ovoNAS 尚未发布稳定版；在首个 release 之前，只对 `main` 的最新提交提供修复。
+当前为 **Demo 基线 `0.1.0`**，尚未发布稳定版；在首个 release 之前，只对 `main` 的最新提交提供修复。
 发布后将在此表补充受支持的次版本与支持窗口。
 
 ## 部署侧最小要求
@@ -93,4 +93,9 @@ ovoNAS 尚未发布稳定版；在首个 release 之前，只对 `main` 的最�
 - 不要给 Core 用户 `nas` 任何 sudo 权限，不要把它加入 `docker` 组。
 - 启用 `dev-auth` 的构建**只能**用于本地开发与测试，不得对外提供服务。
 - 生产环境应使用独立 crate 提供的 PAM 实现；未启用时高危操作会被拒绝（这是预期行为）。
+- Helper unit 必须共享宿主机 mount namespace：不要设置 `PrivateTmp=yes`、`PrivateMounts=yes`、`ProtectSystem=strict` 或 `ReadWritePaths=`；`RestrictAddressFamilies` 需包含 `AF_NETLINK` 以支持 `smbcontrol`。
+- 管理面当前内置为 HTTP，公网访问必须置于 HTTPS 反向代理后并配置 `[server].trusted_proxies`；WebDAV/FTP 可在 `[server.tls]` 启用证书。
 - 定期检查 `/var/log/ovonas/audit.log` 与 Core/Helper 两侧的 `AuditId` 是否对得上。
+- 审计清空（`POST /api/v1/audit/clear`）需要 Administrator + 一次性票据，并在清空后写入一条 `audit.clear`；请将审计日志外送/备份后再执行。
+- 当前 Demo 中应用部署、Docker 自动安装、日志后台归档等接口未开放，不应通过修改前端绕过；成员离线自动卸载是内部 `storage_auto_unmount` RPC，仅允许 lazy umount 并写审计。
+- 不要将 `dev-auth` / `allow_non_root` 构建部署到任何可被他人访问的环境。

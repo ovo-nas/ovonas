@@ -13,7 +13,7 @@
 # ---------------------------------------------------------------------------
 [server]
 # 管理界面与 API 的监听地址。默认只监听回环，由安装脚本或管理员改为对外地址。
-# 生产环境建议 `0.0.0.0:443`；P0 阶段 TLS 未启用时使用 8443。
+# Demo 阶段 Core 管理面为 HTTP；对外建议放在 HTTPS 反向代理后。
 bind = "127.0.0.1:8443"
 
 # 可选的 HTTP 端口，只做 301 跳转到 HTTPS（§12.1）。留空表示不监听。
@@ -27,7 +27,7 @@ trusted_proxies = []
 hostname = "ovonas.local"
 
 [server.tls]
-# P0 只解析、不启用；证书由本地 CA 签发（P5）。
+# 为内置 WebDAV / FTP 服务启用 TLS/FTPS（Core 管理面本身仍建议反向代理 HTTPS）。
 enabled = false
 # certificate = "/etc/ovonas/certificates/server.crt"
 # private_key = "/etc/ovonas/certificates/server.key"
@@ -113,9 +113,10 @@ p_cost = 1
 # 存储池默认根目录；严格模式下 Helper 只允许在此目录内挂载。
 pool_root = "/srv/ovonas-data"
 
-# 严格模式：true 时安装脚本需为 Helper 生成 ProtectSystem=strict +
-# ReadWritePaths=<pool_root> 的 drop-in；所有池必须位于 pool_root 下。
+# 严格模式：true 时 Helper policy::ensure_mount 强制所有挂载点位于 pool_root 下。
 # false（默认）= 宽松模式，允许任意挂载点。
+# 注意：不要给 Helper 加 ProtectSystem=strict / ReadWritePaths，否则会产生私有
+# mount namespace，Helper 的挂载对宿主机不可见。
 strict_pool_root = false
 
 # 默认 false：禁止把 /dev/sdX 当作授权目标（不稳定）；仅影响展示时需要显式打开。

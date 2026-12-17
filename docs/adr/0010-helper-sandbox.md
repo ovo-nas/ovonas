@@ -62,3 +62,14 @@ Helper 以 root 运行，直觉上应该尽量收紧沙箱（`ProtectSystem=stri
 
 - `deploy/systemd/`（unit 与 socket 模板）
 - `crates/ovonas-common/src/config.rs`（`StorageConfig.strict_pool_root`）
+
+
+---
+
+## 实施校正（2026-12-18）
+
+后续 KVM 动态测试确认：任何会让 systemd 为 Helper 创建私有 mount namespace 的选项（`PrivateTmp=yes`、`PrivateMounts=yes`、`ProtectSystem=strict`、`ReadWritePaths=`）都会导致 Helper 执行的挂载只在私有命名空间可见，宿主机、Core、SMB/NFS 看不到存储池。因此当前实现为：
+
+- Helper 使用 `PrivateTmp=no`、`ProtectSystem=no`、`ProtectKernelTunables=no`、`ProtectControlGroups=no`、`PrivateMounts=no`，保持与宿主机共享 mount namespace；其余 `NoNewPrivileges` / `SystemCallFilter=@system-service @mount` 等保留。
+- `RestrictAddressFamilies` 包含 `AF_NETLINK`（`smbcontrol` 需要）。
+- 严格模式不再用 systemd `ReadWritePaths`/`ProtectSystem=strict`，改由 Helper `policy::ensure_mount` 强制 `pool_root`。

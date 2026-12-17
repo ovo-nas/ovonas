@@ -1136,3 +1136,18 @@ ovoNAS 不应该成为一个替用户做所有决定的黑箱。
 - 依赖检查基于 capability 探测，不接管包管理；缺依赖只禁用相关功能并给出该发行版的安装命令。
 - 第一阶段网络管理只读；配置修改改为 commit-confirm + 定时回滚。
 - 备份范围为管理状态（DB/config/证书/信任密钥/apps 定义），不含用户数据；恢复入口 UI + CLI，Web 恢复按高危操作处理。
+
+
+---
+
+## 附：Demo 基线实现注记（2026-12-18）
+
+本规格描述产品边界与目标；当前代码为可运行 Demo，已实现：首次安装引导、认证/RBAC、存储池 ext4/Btrfs 全生命周期、设备探测/擦除/整盘写零、成员盘离线自动卸载与告警、文件管理与回收站、跨池后台复制/移动、SMB/NFS/WebDAV(PROPPATCH+TLS)/FTP(S)、任务状态机与 SSE、审计筛选分页清空、设置子页（关于/日志/用户/存储）。
+
+与早期条目不同的实现细节：
+
+- Helper 必须共享宿主机 mount namespace；严格池根由 Helper 策略强制，不使用 systemd `ProtectSystem=strict`/`ReadWritePaths`（见 ADR-0010 校正）。
+- 普通删除进入回收站无需重新认证；永久删除/清空回收站/批量永久删除需要 `file.purge` 票据；剪切/移动源清理不进回收站。
+- Samba 密码已由 Helper 通过 `smbpasswd` 同步。
+- WebDAV PROPPATCH 已持久化；FTP/WebDAV TLS 已支持。
+- 应用部署/更新/卸载、Docker 自动安装与日志后台归档暂时未启用，相关接口返回明确错误码；详见根 `README.md` 的「已知边界」。
