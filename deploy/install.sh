@@ -210,7 +210,7 @@ ensure_directories() {
 /var/lib/ovonas/tasks|0750|nas|nas
 /var/log/ovonas|0750|root|nas
 /run/ovonas|0750|root|nas
-/srv/ovonas-data|0750|root|nas
+/srv/ovonas-data|0755|root|nas
 EOF
 
   # 审计日志由 Core（nas）与 Helper（root）双写；目录只允许 root/nas 进入，
