@@ -30,7 +30,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 48 个白名单 RPC            │
+                                               │ - 49 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
                                                │ - SMB/NFS 配置重载           │
@@ -63,7 +63,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 - `session/`：Argon2id 管理员、内存会话（绝对 8h / 空闲 30min）、Cookie/CSRF、登录限流、首次安装引导。
 - `tasks/`：SQLite 任务状态机、目标互斥、并发 worker、`StorageTaskRunner`（存储动作 + 文件复制/移动）。
 - `storage/`：`pools`/`pool_members` 仓储、计划编排、池任务载荷。
-- `storage_monitor/`：每 5 秒只读探测设备；成员盘缺失自动调用 Helper `StorageAutoUnmount`，更新池状态与告警表。
+- `storage_monitor/`：Core 启动时先对上次为 `online` 且成员盘齐全的池调用 Helper `StorageAutoMount` 自动挂载（成员缺失/用户主动卸载的不自动挂）；随后每 5 秒只读探测设备，成员盘缺失自动调用 Helper `StorageAutoUnmount`，更新池状态与告警表，并在实际未挂载时校正陈旧状态。
 - `file_access.rs`：统一文件 RPC 客户端（Core 只流过数据/分块）。
 - `shares.rs`、`smb.rs`、`nfs.rs`、`webdav.rs`、`ftp.rs`：共享配置与内置协议服务。
 - `audit.rs`：Core SQLite + JSONL 双写，过滤/分页/计数/清空。
@@ -125,7 +125,7 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（48 个）
+### 5.2 RPC 白名单（49 个）
 
 | 类别 | 方法 |
 |---|---|
@@ -134,7 +134,7 @@ queued ──▶ running ──▶ succeeded
 | 身份 | `identity_put`、`identity_remove`、`identity_list` |
 | 共享/配置 | `smb_apply`、`nfs_apply`、`smb_set_password`、`config_patch` |
 | 运行时 | `get_runtime_status`、`runtime_list_containers` |
-| 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_scrub`、`storage_btrfs_device_add`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |
+| 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_auto_mount`、`storage_scrub`、`storage_btrfs_device_add`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |
 | 文件 | `file_list`、`file_stat`、`file_mkdir`、`file_delete`、`file_trash`、`file_trash_list`、`file_trash_restore`、`file_trash_purge`、`file_trash_empty`、`file_purge`、`file_purge_batch`、`file_move_cleanup`、`file_rename` |
 | 文件会话 | `file_write_open/chunk/close/abort`、`file_read_open/chunk/close` |
 
@@ -157,6 +157,7 @@ queued ──▶ running ──▶ succeeded
 - 池根目录属主：创建/导入成功后按任务发起者宿主 UID/GID 设置挂载点属主（0750）。
 - 销毁/删除：销毁任务成功后在任务执行器中删除池记录并清理关联告警；`DELETE /storage/pools/{id}` 仍保留为仅删记录接口。
 - Btrfs 在线扩容：`POST /storage/pools/{id}/expand`（Administrator + `storage.btrfs.device_add` 票据）选择空闲整盘；Core 预检池状态/实际挂载状态/成员占用/系统盘锁定/是否已有文件系统签名；未挂载会直接 409 并同步状态为 unmounted；任务经 Helper 校验挂载 UUID 与 Btrfs 类型、目标设备是干净整盘且无分区/文件系统/挂载，再执行 `btrfs device add <device> <mount_path>`；成功后任务执行器向 `pool_members` 追加成员，后续容量与成员列表刷新可见。
+- 开机自动挂载：Core 启动时仅对上次状态为 `online` 且全部成员盘在线的池调用 Helper `storage_auto_mount`（内部无票据操作，路径策略 + 挂载身份/文件系统类型校验 + 同步执行审计；已挂载且 UUID/类型匹配时幂等跳过 `mount`）。用户主动卸载的池、成员缺失或缺失恢复后的池不自动挂载。
 - 离线自动卸载：`storage_monitor` 发现成员缺失 → 调用 Helper `storage_auto_unmount`（`umount -l`，无票据内部操作，记 Helper 审计与 Core 审计）→ 池状态 `missing`，写 `storage_alerts`；用户可关闭告警（`dismissed_at`），磁盘恢复后清除告警并把状态改回 `unmounted`。
 
 ## 6. 数据模型（SQLite 迁移 0001–0007）

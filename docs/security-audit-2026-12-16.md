@@ -227,3 +227,14 @@
 - Helper 独立复检：挂载点 UUID 与文件系统类型必须是 Btrfs；新设备必须是干净整盘（无分区、无文件系统签名、未挂载、无 holders、非系统盘），命令白名单只允许 `btrfs device add <stable-id> <mount-path>`。
 - 成功后任务执行器事务写入 `pool_members` 并刷新 `updated_at`；失败或拒绝不修改成员记录。
 - 仍存在的后续项：设备移除、替换与 Balance 尚未开放；在线扩容只接受整块干净空闲盘。
+
+
+---
+
+## 10. 开机自动挂载补充（2026-12-19）
+
+- Core `storage_monitor::spawn` 启动后先调用 `auto_mount_startup`：读取池列表和 Helper 设备在线情况，仅对 `status == online` 且所有成员盘当前在线的池发起自动挂载；用户主动 `unmounted`、成员缺失、缺失恢复后的池不自动挂载。
+- Helper 新增内部 RPC `storage_auto_mount`（无用户票据，仅 Core 启动流程调用）：执行路径策略检查、池 UUID 与稳定设备校验、挂载点占用/已挂载 UUID 与文件系统类型比对；已挂载同 UUID 且类型一致时幂等跳过 `mount`，否则要求空闲挂载点且所有成员归属该 UUID、未锁定后执行 UUID 挂载并写审计。
+- Core 记录 `storage.pool.auto_mount` 审计；失败仅记录失败审计并保持/校正为未挂载，不自动重试危险操作；随后周期检测若发现实际未挂载会把陈旧在线状态校正为 `unmounted`。
+- 未挂载池的文件相关 API 统一在 Core 前置返回 409（`存储池未挂载`），前端引导前往存储池详情挂载，避免 Helper 泛化路径错误。
+- RPC 白名单增至 49 个方法（新增 `storage_auto_mount`）。
