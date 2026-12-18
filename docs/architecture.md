@@ -99,6 +99,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 - 新增操作：`audit.clear` 也已接入票据链（Core 通过 `ConsumeTicket` 消耗，动作 `audit.clear`）。
 - 角色矩阵：Administrator / Operator / User / ReadOnly；`StorageDestructive` 仅 Administrator；`ConfigEdit` 仅 Administrator；Operator 可挂载/共享/应用管理（scoped 用户管理）。
 - 用户管理：`PATCH /users/{id}` 支持修改用户名、显示名、密码、角色、禁用状态与宿主机 UID/GID；用户名/UID/GID 变更属于身份映射变更，必须携带 `user.update` 票据并同步 Helper 身份映射，同步失败时回滚用户记录；密码/角色/禁用/用户名变更会吊销该用户现有会话。
+- 超级管理员：`setup/admin` 创建的首个管理员标记 `is_super_admin=1`（迁移 0008 为已有安装提升最早启用的管理员，部分唯一索引保证最多一个）。`users::update` 禁止降级或禁用，`users::delete` 禁止删除，返回 `user.super_admin_protected`；仍可修改昵称、密码、用户名等资料。
 
 ### 4.4 任务状态机
 
@@ -161,7 +162,7 @@ queued ──▶ running ──▶ succeeded
 - 开机自动挂载：Core 启动时仅对上次状态为 `online` 且全部成员盘在线的池调用 Helper `storage_auto_mount`（内部无票据操作，路径策略 + 挂载身份/文件系统类型校验 + 同步执行审计；已挂载且 UUID/类型匹配时幂等跳过 `mount`）。用户主动卸载的池、成员缺失或缺失恢复后的池不自动挂载。
 - 离线自动卸载：`storage_monitor` 发现成员缺失 → 调用 Helper `storage_auto_unmount`（`umount -l`，无票据内部操作，记 Helper 审计与 Core 审计）→ 池状态 `missing`，写 `storage_alerts`；用户可关闭告警（`dismissed_at`），磁盘恢复后清除告警并把状态改回 `unmounted`。
 
-## 6. 数据模型（SQLite 迁移 0001–0007）
+## 6. 数据模型（SQLite 迁移 0001–0008）
 
 | 迁移 | 表/内容 |
 |---|---|
@@ -172,6 +173,7 @@ queued ──▶ running ──▶ succeeded
 | 0005 | NFS 共享扩展 |
 | 0006 | WebDAV 死属性持久化 |
 | 0007 | `storage_alerts`（池离线告警，FK 级联删除，dismissed_at） |
+| 0008 | `users.is_super_admin`（首个管理员受保护标记 + 唯一索引；旧安装提升最早启用的管理员） |
 
 迁移前 Core 用 `VACUUM INTO` 备份到 `/var/lib/ovonas/backups`；SQLite 开启 `foreign_keys`。
 
