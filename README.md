@@ -42,7 +42,7 @@
 | 多仓库架构与独立仓库 | ✅ | 超项目 + 7 个 crate 子仓库 + `ovonas-web` 子仓库 |
 | 首次安装引导 / 登录 / 会话 / CSRF | ✅ | PAM 之外的独立 Web 会话；Argon2id 密码哈希；登录限流 |
 | RBAC 与审计 | ✅ | 角色矩阵；Core/Helper 双写审计；审计查询筛选、分页、清空 |
-| 存储池管理 | ✅ | ext4 单盘、Btrfs 多盘 + Data/Metadata profile（RAID5/6 禁用）；整盘创建/导入 |
+| 存储池管理 | ✅ | ext4 单盘、Btrfs 多盘 + Data/Metadata profile（RAID5/6 禁用）；整盘创建/导入/在线扩容 |
 | 存储安全 | ✅ | 稳定标识白名单、系统盘硬锁、强路径校验、危险操作计划校验 |
 | 成员盘离线保护 | ✅ | 自动卸载并标记缺失，设置页主页崩溃告警；盘恢复后自动解除 |
 | 硬件探测与擦除 | ✅ | SMART 只读探测；签名擦除；内部 Rust 整盘写零 |
@@ -66,7 +66,7 @@
 - **日志自动归档**：归档设置保存在浏览器本地，不会自动移动或删除日志；清空日志会同时写入一条 `audit.clear` 记录。
 - **WebDAV LOCK**：当前为进程内锁，不能跨重启持久化；PROPPATCH 死属性已持久化到 SQLite。
 - **NFS**：使用 `sec=sys`（客户端 UID 映射）；`allowed_users/groups` 不参与 NFS 导出过滤，`nfs_clients` 应显式收紧。
-- **Btrfs**：支持多盘与 Data/Metadata profile；RAID5/6 禁用；在线设备增删/扩容 UI 尚未开放。
+- **Btrfs**：支持多盘、Data/Metadata profile 与在线添加空闲磁盘扩容；RAID5/6 禁用；设备移除/Balance/替换尚未开放。
 - **Core TLS**：Core 管理面当前为 HTTP；WebDAV/FTP 可使用配置证书启用 TLS/FTPS，管理面 HTTPS 建议置于反向代理后。
 
 ---
@@ -158,7 +158,7 @@ sudo systemctl status ovonas-core ovonas-helper.socket
 
 - 设备发现只使用 `/dev/disk/by-id/...` 等稳定标识，禁止用 `/dev/sdX` 作为授权目标。
 - ext4 单盘池与 Btrfs 多盘池（Data/Metadata profile）；系统盘、包含系统数据的盘与未知归属设备默认硬锁。
-- 创建/导入/挂载/卸载/Scrub/擦除/删除存储池全部经过「计划 → 二次认证 → 后台任务」。
+- 创建/导入/挂载/卸载/Scrub/擦除/删除存储池全部经过「计划 → 二次认证 → 后台任务」；已挂载的 Btrfs 池可在线添加空闲磁盘扩容。
 - 删除存储池合并为单一操作：卸载、擦除成员盘签名并删除记录，磁盘回到未使用状态。
 - 成员盘离线自动卸载、标记状态并产生主页告警；磁盘恢复后自动解除并允许重新挂载。
 - 严格模式可通过 `storage.strict_pool_root = true` 将挂载路径限制在 `pool_root` 下。
@@ -259,10 +259,10 @@ make dev-ui      # 一键启动本机体验实例
 - [ ] Runtime Provider 接入：Docker 安装/启动、Compose 应用部署、更新与卸载
 - [ ] 日志自动归档后台任务（当前仅保存归档配置）
 - [ ] Core 本地 CA / HTTPS 管理面与证书轮换
-- [ ] Btrfs 在线设备增删、Balance 与扩容向导
+- [ ] Btrfs 设备移除、替换与 Balance
 - [ ] 完整备份/恢复与发布物签名分发
 - [ ] 更多系统设置页面（网络、服务、原始配置编辑器）
-- [x] 存储池全生命周期、离线自动卸载与主页告警
+- [x] 存储池全生命周期、Btrfs 在线扩容、离线自动卸载与主页告警
 - [x] 文件管理、回收站、后台任务、撤销与拖拽固定
 - [x] SMB / NFS / WebDAV / FTP(S) 与 ACL
 - [x] 审计日志筛选/分页/清空与设置子页拆分

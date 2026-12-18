@@ -1151,3 +1151,8 @@ ovoNAS 不应该成为一个替用户做所有决定的黑箱。
 - Samba 密码已由 Helper 通过 `smbpasswd` 同步。
 - WebDAV PROPPATCH 已持久化；FTP/WebDAV TLS 已支持。
 - 应用部署/更新/卸载、Docker 自动安装与日志后台归档暂时未启用，相关接口返回明确错误码；详见根 `README.md` 的「已知边界」。
+
+
+### 在线扩容补充（2026-12-18）
+
+已实现 Btrfs 已挂载池向空闲整盘在线添加设备（`storage.btrfs.device_add`）：Core 预检、Helper 独立校验挂载 UUID/Btrfs 类型与目标盘干净状态，任务成功写入 `pool_members`。设备移除、替换与 Balance 仍留待后续。

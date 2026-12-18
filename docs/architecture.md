@@ -30,7 +30,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 47 个白名单 RPC            │
+                                               │ - 48 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
                                                │ - SMB/NFS 配置重载           │
@@ -80,7 +80,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 | 首次引导 | `GET /setup/status`、`POST /setup/admin` |
 | 系统 | `GET /health`、`/system/info`、`/system/metrics`、`/network`、`/services`、`/dependencies` |
 | 用户/组 | `/users`、`/users/{id}`、`/groups`、`/groups/{id}/members/{user_id}` |
-| 存储 | `/storage/devices`、`/storage/devices/{id}/wipe`、`/partition`、`/storage/pools`、`/pools/plan`、`/pools/import`、`/pools/{id}`、`/mount`、`/unmount`、`/scrub`、`/destroy` |
+| 存储 | `/storage/devices`、`/storage/devices/{id}/wipe`、`/partition`、`/storage/pools`、`/pools/plan`、`/pools/import`、`/pools/{id}`、`/mount`、`/unmount`、`/scrub`、`/expand`（Btrfs 在线扩容）、`/destroy` |
 | 告警 | `GET /storage/alerts`、`POST /storage/alerts/{id}/dismiss` |
 | 文件 | `/storage/pools/{id}/files`（GET/PUT/DELETE）、`/files/content`、`/tasks`、`/files/rename`、`/files/purge`、`/dirs`、`/storage/files/purge`（批量） |
 | 回收站 | `GET /storage/pools/{id}/trash`、`POST /pools/{id}/trash/restore`、`DELETE /pools/{id}/trash` |
@@ -125,7 +125,7 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（47 个）
+### 5.2 RPC 白名单（48 个）
 
 | 类别 | 方法 |
 |---|---|
@@ -134,7 +134,7 @@ queued ──▶ running ──▶ succeeded
 | 身份 | `identity_put`、`identity_remove`、`identity_list` |
 | 共享/配置 | `smb_apply`、`nfs_apply`、`smb_set_password`、`config_patch` |
 | 运行时 | `get_runtime_status`、`runtime_list_containers` |
-| 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_scrub`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |
+| 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_scrub`、`storage_btrfs_device_add`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |
 | 文件 | `file_list`、`file_stat`、`file_mkdir`、`file_delete`、`file_trash`、`file_trash_list`、`file_trash_restore`、`file_trash_purge`、`file_trash_empty`、`file_purge`、`file_purge_batch`、`file_move_cleanup`、`file_rename` |
 | 文件会话 | `file_write_open/chunk/close/abort`、`file_read_open/chunk/close` |
 
@@ -156,6 +156,7 @@ queued ──▶ running ──▶ succeeded
 - Btrfs 多设备 UUID 解析：同时扫描 `/dev/disk/by-uuid` 与 `/sys/fs/btrfs/<uuid>/devices/<kernel>`，保证任意成员作为挂载源都能匹配。
 - 池根目录属主：创建/导入成功后按任务发起者宿主 UID/GID 设置挂载点属主（0750）。
 - 销毁/删除：销毁任务成功后在任务执行器中删除池记录并清理关联告警；`DELETE /storage/pools/{id}` 仍保留为仅删记录接口。
+- Btrfs 在线扩容：`POST /storage/pools/{id}/expand`（Administrator + `storage.btrfs.device_add` 票据）选择空闲整盘；Core 预检池状态/成员占用/系统盘锁定/是否已有文件系统签名；任务经 Helper 校验挂载 UUID 与 Btrfs 类型、目标设备是干净整盘且无分区/文件系统/挂载，再执行 `btrfs device add <device> <mount_path>`；成功后任务执行器向 `pool_members` 追加成员，后续容量与成员列表刷新可见。
 - 离线自动卸载：`storage_monitor` 发现成员缺失 → 调用 Helper `storage_auto_unmount`（`umount -l`，无票据内部操作，记 Helper 审计与 Core 审计）→ 池状态 `missing`，写 `storage_alerts`；用户可关闭告警（`dismissed_at`），磁盘恢复后清除告警并把状态改回 `unmounted`。
 
 ## 6. 数据模型（SQLite 迁移 0001–0007）
@@ -187,6 +188,7 @@ queued ──▶ running ──▶ succeeded
 - 全局 Provider：`ReauthProvider`（二次认证弹窗/票据）、`UndoProvider`（右下角撤销栈、2 秒读条自动隐藏）、`TaskTipsProvider`（右下角任务提示，刷新后从 Core 恢复未完成任务）。
 - 主要组件：`Select`（自定义下拉）、`ContextMenu`（右键菜单）、`TaskProgress`（完整/紧凑）、`Notice`（右下角操作提示）、`FileWorkspace`（位置栏 + 固定文件夹 + 内容区）。
 - 文件页交互：统一根视图、固定文件夹（拖入固定/上下排序/取消）、框选、Ctrl/Shift 多选、快捷键、拖拽移动（行 → 目录/固定项）、右键菜单、重命名弹窗、后台任务进度。
+- 存储详情页：Btrfs 已挂载池显示「在线扩容」；弹窗只列出空闲整盘，提交后经重新认证与票据启动任务并在右下角显示进度。
 - 设置页：`SettingsShell` 内部分类；关于（系统信息/服务/依赖）、日志（筛选/分页/清空/归档设置弹窗）、用户、存储；子页嵌入时隐藏重复 PageHeader。
 
 ## 9. 部署
@@ -207,7 +209,7 @@ queued ──▶ running ──▶ succeeded
 - 应用商店安装/更新/卸载接口返回未支持；Docker 自动安装入口已移除；无容器编排控制。
 - 日志归档设置目前仅浏览器本地保存，未执行后台自动归档。
 - WebDAV LOCK 为进程内 FakeLs，不跨进程/重启持久化。
-- Btrfs 设备在线增删/Balance/扩容 UI 未开放；RAID5/6 禁用。
+- Btrfs 设备移除/替换/Balance 未开放；RAID5/6 禁用。
 - Core 管理面 TLS 未内置，生产请用反向代理；WebDAV/FTP 可独立配置 TLS。
 - 网络管理只读；无完整备份/恢复/发布分发 CLI 闭环。
 - `IdentityRemove` 无独立票据（仅影响对应映射，使访问 fail-closed）。
