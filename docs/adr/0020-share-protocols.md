@@ -24,7 +24,7 @@ Helper 会扩大 root 攻击面；全部放 Core 又会让 Core 直接读用户�
   - Samba 密码仍由宿主机 `smbpasswd` 管理，ovoNAS v1 不代管。
 - WebDAV：
   - Core 启动独立 axum/hyper 服务，监听 `[shares].webdav_bind`；
-  - HTTP Basic Auth：ovoNAS 用户名 + Argon2 密码；
+  - HTTP Basic Auth：ovoNAS 用户名 → 映射宿主机 Linux 账号 + Helper PAM 密码校验；
   - URL `/{share}/{path}`；用 `dav-server` 的 `DavFileSystem` 适配
     `FileAccess`（Helper RPC），删除进回收站。
 - FTP：

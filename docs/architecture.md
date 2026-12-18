@@ -30,7 +30,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 50 个白名单 RPC            │
+                                               │ - 51 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
                                                │ - SMB/NFS 配置重载           │
@@ -60,7 +60,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 ### 4.1 模块
 
 - `api/`：Axum handlers / DTO / OpenAPI；`auth` 中间件、CSRF、问题响应。
-- `session/`：Argon2id 管理员、内存会话（绝对 8h / 空闲 30min）、Cookie/CSRF、登录限流、首次安装引导。
+- `session/`：内存会话（绝对 8h / 空闲 30min）、Cookie/CSRF、登录限流、首次安装引导；登录密码由 Helper PAM 校验映射的 Linux 账号。
 - `tasks/`：SQLite 任务状态机、目标互斥、并发 worker、`StorageTaskRunner`（存储动作 + 文件复制/移动）。
 - `storage/`：`pools`/`pool_members` 仓储、计划编排、池任务载荷。
 - `storage_monitor/`：Core 启动时先对上次为 `online` 且成员盘齐全的池调用 Helper `StorageAutoMount` 自动挂载（成员缺失/用户主动卸载的不自动挂）；随后每 5 秒只读探测设备，成员盘缺失自动调用 Helper `StorageAutoUnmount`，更新池状态与告警表，并在实际未挂载时校正陈旧状态。
@@ -68,7 +68,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 - `shares.rs`、`smb.rs`、`nfs.rs`、`webdav.rs`、`ftp.rs`：共享配置与内置协议服务。
 - `audit.rs`：Core SQLite + JSONL 双写，过滤/分页/计数/清空。
 - `settings.rs`：白名单配置校验与写回（生产由 Helper 落盘）。
-- `identity_sync.rs`：启动时强制对账用户 ↔ 宿主机 UID/GID 映射，并同步账号 Argon2 凭据到 Helper。
+- `identity_sync.rs`：启动时强制对账用户 ↔ 宿主机 UID/GID 映射；通过 Helper `chpasswd` 同步 Linux 密码。
 - `catalog.rs`：本地 Compose Catalog 读取与结构化 YAML 风险扫描。
 - `db.rs`：SQLite 打开、迁移、升级前 `VACUUM INTO` 备份。
 
@@ -92,14 +92,14 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 
 ### 4.3 认证与一次票据
 
-- 登录：`admin_users` + Argon2id；失败按用户限流；会话 Cookie `HttpOnly Secure SameSite=Lax`；CSRF token 只存内存。
-- 二次认证：前端 `POST /auth/reauth` 只提交密码，Core 转发 `VerifyPassword`；Helper 优先用从 Core 同步的账号 Argon2 凭据（`/var/lib/ovonas/credentials.map`，root 0600）独立校验，旧安装尚未同步该用户时回退 PAM service `ovonas`，通过后签发 HMAC 票据。
-- 统一密码：Core 启动对账、创建用户、修改用户名/密码时通过 `user_credential_put` 同步账号 Argon2 PHC 哈希；Web/API、WebDAV、FTP、SMB（映射宿主机用户的 Samba 密码）与二次认证共用同一 ovoNAS 账号密码；不会修改宿主机 Linux `/etc/shadow` 密码。
+- 登录：Core 查找 ovoNAS 用户名 → Helper `user_authenticate` 解析映射的宿主机 Linux 用户名 → PAM 校验密码；失败按用户限流；会话 Cookie `HttpOnly Secure SameSite=Lax`；CSRF token 只存内存。
+- 二次认证：前端 `POST /auth/reauth` 只提交密码，Core 转发 `VerifyPassword`；Helper 解析当前 ovoNAS 用户名对应的 Linux 账号并用 PAM service `ovonas` 校验，通过后签发 HMAC 票据。
+- 统一 Linux 密码：Web/API 登录、WebDAV、FTP 与二次认证共享同一个映射 Linux 账号密码（PAM）；创建用户和修改密码通过 Helper `user_set_password` 执行 `chpasswd` 更新该 Linux 账号，并继续同步 Samba 密码；Core 用户表不保存密码哈希（迁移 0009 删除 `password_hash`）。
 - 票据内容：`op + target + operation_digest + nonce + expires_at`，TTL≈120s；摘要由规范化 JSON + SHA-256 计算（`operation_digest`）。
 - 票据消费：Core 调用 Helper；Helper `verify_and_consume` 原子校验并消费；到期/重放/目标不符均拒绝并审计。
 - 新增操作：`audit.clear` 也已接入票据链（Core 通过 `ConsumeTicket` 消耗，动作 `audit.clear`）。
 - 角色矩阵：Administrator / Operator / User / ReadOnly；`StorageDestructive` 仅 Administrator；`ConfigEdit` 仅 Administrator；Operator 可挂载/共享/应用管理（scoped 用户管理）。
-- 用户管理：`PATCH /users/{id}` 支持修改用户名、显示名、密码、角色、禁用状态与宿主机 UID/GID；用户名/UID/GID 变更属于身份映射变更，必须携带 `user.update` 票据并同步 Helper 身份映射，同步失败时回滚用户记录；密码/角色/禁用/用户名变更会吊销该用户现有会话。
+- 用户管理：`PATCH /users/{id}` 支持修改用户名、显示名、密码、角色、禁用状态与宿主机 UID/GID；用户名/UID/GID 变更属于身份映射变更，必须携带 `user.update` 票据并同步 Helper 身份映射；密码通过 Helper `chpasswd` 同步修改该映射 Linux 账号，失败回滚用户记录；密码/角色/禁用/用户名变更会吊销该用户现有会话。Core 用户表不保存密码哈希。
 - 超级管理员：`setup/admin` 创建的首个管理员标记 `is_super_admin=1`（迁移 0008 为已有安装提升最早启用的管理员，部分唯一索引保证最多一个）。`users::update` 禁止降级或禁用，`users::delete` 禁止删除，返回 `user.super_admin_protected`；仍可修改昵称、密码、用户名等资料。
 
 ### 4.4 任务状态机
@@ -128,13 +128,13 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（50 个）
+### 5.2 RPC 白名单（51 个）
 
 | 类别 | 方法 |
 |---|---|
 | 基础 | `ping`、`get_system_info`、`get_system_metrics`、`get_network_info`、`get_service_status`、`check_dependencies` |
 | 认证/票据 | `verify_password`、`consume_ticket` |
-| 身份 | `identity_put`、`identity_remove`、`identity_list`、`user_credential_put` |
+| 身份/认证 | `identity_put`、`identity_remove`、`identity_list`、`user_authenticate`、`user_set_password` |
 | 共享/配置 | `smb_apply`、`nfs_apply`、`smb_set_password`、`config_patch` |
 | 运行时 | `get_runtime_status`、`runtime_list_containers` |
 | 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_auto_mount`、`storage_scrub`、`storage_btrfs_device_add`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |
@@ -155,7 +155,7 @@ queued ──▶ running ──▶ succeeded
 
 - 设备标识只接受 `/dev/disk/by-id/...` / `by-partuuid` / `by-uuid` 稳定路径；`/dev/sdX` 只能展示不能作为授权目标。
 - 系统盘保护：根、`/boot`、`/efi`、swap、内核 `root=`、`fstab`、LVM/LUKS/DM 依赖链独立判定；软/硬锁。
-- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`exportfs`、`docker`（只读）、`sfdisk`、内部 `ovonas-zerofill`。
+- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`chpasswd`（无参数，stdin 传入，密码零化）、`exportfs`、`docker`（只读）、`sfdisk`、内部 `ovonas-zerofill`。
 - Btrfs 多设备 UUID 解析：同时扫描 `/dev/disk/by-uuid` 与 `/sys/fs/btrfs/<uuid>/devices/<kernel>`，保证任意成员作为挂载源都能匹配。
 - 池根目录属主：创建/导入成功后按任务发起者宿主 UID/GID 设置挂载点属主（0750）。
 - 销毁/删除：销毁任务成功后在任务执行器中删除池记录并清理关联告警；`DELETE /storage/pools/{id}` 仍保留为仅删记录接口。
@@ -163,7 +163,7 @@ queued ──▶ running ──▶ succeeded
 - 开机自动挂载：Core 启动时仅对上次状态为 `online` 且全部成员盘在线的池调用 Helper `storage_auto_mount`（内部无票据操作，路径策略 + 挂载身份/文件系统类型校验 + 同步执行审计；已挂载且 UUID/类型匹配时幂等跳过 `mount`）。用户主动卸载的池、成员缺失或缺失恢复后的池不自动挂载。
 - 离线自动卸载：`storage_monitor` 发现成员缺失 → 调用 Helper `storage_auto_unmount`（`umount -l`，无票据内部操作，记 Helper 审计与 Core 审计）→ 池状态 `missing`，写 `storage_alerts`；用户可关闭告警（`dismissed_at`），磁盘恢复后清除告警并把状态改回 `unmounted`。
 
-## 6. 数据模型（SQLite 迁移 0001–0008）
+## 6. 数据模型（SQLite 迁移 0001–0009）
 
 | 迁移 | 表/内容 |
 |---|---|
@@ -175,6 +175,7 @@ queued ──▶ running ──▶ succeeded
 | 0006 | WebDAV 死属性持久化 |
 | 0007 | `storage_alerts`（池离线告警，FK 级联删除，dismissed_at） |
 | 0008 | `users.is_super_admin`（首个管理员受保护标记 + 唯一索引；旧安装提升最早启用的管理员） |
+| 0009 | 删除 `users.password_hash`：统一使用映射的 Linux 账号密码（PAM） |
 
 迁移前 Core 用 `VACUUM INTO` 备份到 `/var/lib/ovonas/backups`；SQLite 开启 `foreign_keys`。
 
@@ -183,7 +184,7 @@ queued ──▶ running ──▶ succeeded
 - **SMB**：Helper 生成 `smb.conf` include 片段（工作组成员、只读、guest、allowed users/groups → `valid users`），`smbcontrol smbd reload-config` 重载；`smbpasswd -a -s`（stdin，密码零化）同步 ovoNAS 用户密码到 Samba。
 - **NFS**：生成 `/etc/exports.d/ovonas.exports` 并 `exportfs -ra`；只使用显式 `nfs_clients`；`sec=sys`。
 - **WebDAV**：Core 进程内 `dav-server` 自定义 `DavFileSystem` → Helper 文件 RPC；可选 `tokio-rustls` TLS；PROPPATCH 死属性持久化到 `webdav_properties` 表；只读共享拒绝写；删除进入回收站。
-- **FTP/FTPS**：Core 进程内 `libunftp`，自定义认证（Argon2 + 限流 + 审计）；流式分块读写；启用 TLS 时强制控制与数据通道。
+- **FTP/FTPS**：Core 进程内 `libunftp`，自定义认证（Helper PAM + 限流 + 审计）；流式分块读写；启用 TLS 时强制控制与数据通道。
 
 ## 8. 前端结构
 

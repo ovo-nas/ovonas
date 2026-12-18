@@ -40,7 +40,6 @@ utoipa = { version = "5", features = ["axum_extras", "chrono", "uuid"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "uuid", "migrate", "macros"] }
 
 # ---- 认证 ----
-argon2 = "0.5"
 rand = "0.8"
 hmac = "0.12"
 sha2 = "0.10"

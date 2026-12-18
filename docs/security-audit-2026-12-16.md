@@ -264,12 +264,12 @@
 
 ---
 
-## 13. 统一账号密码补充（2026-12-19）
+## 13. Linux 统一账号密码补充（2026-12-19）
 
-- 目标：Web 登录、WebDAV、FTP、SMB 与高危操作二次认证统一为同一个 ovoNAS 账号密码，不再要求管理员记忆另一套宿主机 PAM/sudo 密码；宿主机 Linux `/etc/shadow` 密码保持不变。
-- Core `identity_sync` 启动时对账全部用户，并通过新 RPC `user_credential_put` 把账号 Argon2id PHC 哈希同步到 Helper；创建用户、修改用户名/密码后增量同步。
-- Helper 新增 root `0600` 的 `/var/lib/ovonas/credentials.map`（`CredentialMap`，只保存 `user_id/username/Argon2 PHC`，不保存明文，不返回给 Core，不写审计，拒绝符号链接与非 0600 权限）；`verify_password` 优先按 ovoNAS 用户名查找该凭据并在阻塞线程用 Argon2 独立校验，未同步的旧安装/测试账号回退原 PAM `ovonas` 校验。
-- `IdentityRemove` 同时清理凭据；用户名变更/删除后旧条目不会遗留可认证状态；密码错误仍计入 Helper 限流（`auth.reauth_failed`），票据签发/一次性消费语义不变。
-- 管理员修改密码仍会吊销该用户现有会话；SMB 密码同步保持原有 `smb_set_password`（映射宿主机 UID 的 Samba 账号）。
-- RPC 白名单增至 50 个方法（新增 `user_credential_put`）。
-- 动态验证：创建映射到**锁定宿主机账号**（`passwd -l`，PAM 无法认证）的临时管理员，Web 登录与二次认证均接受同一 ovoNAS 密码；修改密码后旧密码二次认证/登录失败、新密码立即生效；临时用户与宿主测试账号已清理。
+- 目标：直接使用宿主机 Linux 账号体系作为唯一密码来源，消除 `credentials.map` 与 Core 密码哈希双存储；ovoNAS 用户名映射到已有 Linux UID/GID，不自动 `useradd`。
+- 迁移 `0009_linux_auth.sql` 删除 `users.password_hash`；Core 不再依赖 Argon2 或保存任何密码哈希/校验器；配置中的 `[auth.argon2]` 同步移除。
+- 登录/共享认证：新增 Helper `user_authenticate`，按 ovoNAS 用户名查身份映射 → 宿主机 UID 对应 Linux 用户名 → PAM `ovonas` 校验；Web/API 登录、WebDAV Basic Auth、FTP/FTPS 全部改走该路径；限流与审计仍由 Core/Helper 分别保留。
+- 二次认证：`verify_password` 改为按当前 ovoNAS 用户名解析映射 Linux 账号再走 PAM，与 Web 登录密码完全一致；票据/防重放/限流语义不变。
+- 改密：新增 Helper `user_set_password`，由身份映射解析宿主机 Linux 用户名后无参数调用 `chpasswd`，用户名/密码通过 stdin 传入并零化，拒绝换行/NUL；命令白名单新增 `chpasswd`（仅接受空参数）。创建用户/首次安装/修改密码时执行；失败则回滚 Core 用户记录或删除刚创建用户。Samba 密码继续通过 `smb_set_password` 同步。
+- 清理：移除上一版内部 `credentials.map` 方案及 `/var/lib/ovonas/credentials.map`、`user_credential_put` RPC；RPC 白名单为 51 个方法（新增 `user_authenticate`、`user_set_password`）。
+- 动态验证：将 Core `admin`（映射 UID 1000 的 `debian` Linux 账号）密码设置为 `ovonas-dev` 后，Web 登录与二次认证均走 PAM 成功、错密 401；创建映射 UID 1001 宿主机 `admin` 的临时管理员（密码 `lin-pass-1`），登录与二次认证成功；后台修改密码后 `chpasswd` 更新该 Linux 账号，旧密码登录/二次认证失败、新密码立即成功；临时用户删除，宿主机 `admin` 密码恢复；`credentials.map` 已删除。common/helper/core 全量测试与 clippy 通过。

@@ -64,6 +64,6 @@ PAM service 文件由安装脚本按发行版生成。实现位于独立仓库 `
 
 ---
 
-## 2026-12-19 补充：统一为 ovoNAS 账号密码
+## 2026-12-19 补充：统一使用映射的 Linux 账号密码
 
-为满足“用户所见即所得”，Demo 将 Web 登录密码与高危操作二次认证密码整合为同一个 ovoNAS 账号密码：Core 在启动对账及用户创建/密码修改时通过 `user_credential_put` 将 Argon2 PHC 哈希同步到 Helper 的 root-only `credentials.map`；Helper `VerifyPassword` 优先独立校验同步的哈希，旧安装尚未同步时仍回退本 ADR 的 PAM `ovonas` 流程。宿主机 Linux 账号密码（`/etc/shadow`）不被修改，Samba 密码继续同步。原 PAM 校验路径与票据/防重放/限流约束保持不变。
+为满足“用户所见即所得”并消除额外凭据表，Demo 将认证统一到映射的宿主机 Linux 账号：每个 ovoNAS 用户解析到宿主机 UID 对应的 Linux 用户名；Web/API 登录（`user_authenticate`）、WebDAV/FTP 与高危操作二次认证（`verify_password`）全部由 Helper 走 PAM `ovonas` 校验同一个 Linux 密码。Core 用户表不再保存密码哈希（迁移 0009 删除 `password_hash`）；创建用户或修改密码时 Helper 通过 `user_set_password` 执行无参数 `chpasswd` 更新对应 Linux 账号密码（stdin 传入并零化，拒绝换行/NUL），Samba 密码继续同步。Core 不再保留 `credentials.map` 或独立 Argon2 校验路径。

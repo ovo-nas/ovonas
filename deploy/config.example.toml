@@ -97,14 +97,8 @@ session_idle_minutes = 30
 # 连续失败 5 次锁定 15 分钟。
 login_max_failures = 5
 lockout_minutes = 15
-# PAM service 名称，对应 /etc/pam.d/ovonas（Helper 校验 sudo 密码时使用）。
+# PAM service 名称，对应 /etc/pam.d/ovonas（Helper 校验 Linux 账号密码，用于登录与二次认证）。
 pam_service = "ovonas"
-
-# Argon2id 参数；默认为 OWASP 推荐下限，调高会增加登录延迟。
-[auth.argon2]
-m_cost_kib = 19456
-t_cost = 2
-p_cost = 1
 
 # ---------------------------------------------------------------------------
 # [storage] 存储（§4 / §21.3）
