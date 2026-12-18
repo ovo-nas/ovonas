@@ -156,7 +156,7 @@ queued ──▶ running ──▶ succeeded
 - Btrfs 多设备 UUID 解析：同时扫描 `/dev/disk/by-uuid` 与 `/sys/fs/btrfs/<uuid>/devices/<kernel>`，保证任意成员作为挂载源都能匹配。
 - 池根目录属主：创建/导入成功后按任务发起者宿主 UID/GID 设置挂载点属主（0750）。
 - 销毁/删除：销毁任务成功后在任务执行器中删除池记录并清理关联告警；`DELETE /storage/pools/{id}` 仍保留为仅删记录接口。
-- Btrfs 在线扩容：`POST /storage/pools/{id}/expand`（Administrator + `storage.btrfs.device_add` 票据）选择空闲整盘；Core 预检池状态/成员占用/系统盘锁定/是否已有文件系统签名；任务经 Helper 校验挂载 UUID 与 Btrfs 类型、目标设备是干净整盘且无分区/文件系统/挂载，再执行 `btrfs device add <device> <mount_path>`；成功后任务执行器向 `pool_members` 追加成员，后续容量与成员列表刷新可见。
+- Btrfs 在线扩容：`POST /storage/pools/{id}/expand`（Administrator + `storage.btrfs.device_add` 票据）选择空闲整盘；Core 预检池状态/实际挂载状态/成员占用/系统盘锁定/是否已有文件系统签名；未挂载会直接 409 并同步状态为 unmounted；任务经 Helper 校验挂载 UUID 与 Btrfs 类型、目标设备是干净整盘且无分区/文件系统/挂载，再执行 `btrfs device add <device> <mount_path>`；成功后任务执行器向 `pool_members` 追加成员，后续容量与成员列表刷新可见。
 - 离线自动卸载：`storage_monitor` 发现成员缺失 → 调用 Helper `storage_auto_unmount`（`umount -l`，无票据内部操作，记 Helper 审计与 Core 审计）→ 池状态 `missing`，写 `storage_alerts`；用户可关闭告警（`dismissed_at`），磁盘恢复后清除告警并把状态改回 `unmounted`。
 
 ## 6. 数据模型（SQLite 迁移 0001–0007）

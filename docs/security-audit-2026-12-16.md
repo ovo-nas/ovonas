@@ -223,7 +223,7 @@
 ## 9. Btrfs 在线扩容补充（2026-12-18）
 
 - 新增 `POST /api/v1/storage/pools/{id}/expand`，仅允许 Administrator，必须携带绑定 `storage.btrfs.device_add` + 池 UUID + 新设备稳定标识 + 固定计划 JSON 的一次性票据。
-- Core 预检：池必须是 `online` 的 Btrfs、设备必须是 `/dev/disk/by-id/...` 稳定标识、不能是当前/其他池成员、不能是系统/锁定/挂载/已占用设备、不能已有文件系统 UUID。
+- Core 预检：池必须是 `online` 的 Btrfs 且实际处于挂载状态（陈旧 online 状态会被校正并直接拒绝）、设备必须是 `/dev/disk/by-id/...` 稳定标识、不能是当前/其他池成员、不能是系统/锁定/挂载/已占用设备、不能已有文件系统 UUID。
 - Helper 独立复检：挂载点 UUID 与文件系统类型必须是 Btrfs；新设备必须是干净整盘（无分区、无文件系统签名、未挂载、无 holders、非系统盘），命令白名单只允许 `btrfs device add <stable-id> <mount-path>`。
 - 成功后任务执行器事务写入 `pool_members` 并刷新 `updated_at`；失败或拒绝不修改成员记录。
 - 仍存在的后续项：设备移除、替换与 Balance 尚未开放；在线扩容只接受整块干净空闲盘。
