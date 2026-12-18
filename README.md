@@ -174,6 +174,12 @@ sudo systemctl status ovonas-core ovonas-helper.socket
 - 剪切/移动完成后直接清理源路径，不进入回收站。
 - `Ctrl+Z` 撤销上传、新建文件夹、重命名、普通删除、回收站恢复、复制/剪切/移动（永久删除不可撤销）。
 
+### 用户与权限
+
+- 设置 → 用户支持新建、编辑、删除用户：可修改用户名（登录名）、显示名/昵称、密码、角色权限、禁用状态及宿主机 UID/GID。
+- 修改用户名或宿主机 UID/GID 需要 `user.update` 重新认证并同步 Helper 身份映射；映射同步失败会回滚本次用户更新，避免 Core 与 Helper 不一致。
+- 修改密码、角色、禁用状态或用户名后会吊销该用户现有会话；新密码/用户名立即生效，删除用户仍需要 `user.delete` 二次认证。
+
 ### 共享与协议
 
 - SMB：Helper 生成 `/etc/samba/ovonas.d/ovonas-shares.conf`，`smbcontrol smbd reload-config` 重载；用户密码通过 `smbpasswd` 同步。
