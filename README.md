@@ -87,7 +87,7 @@ ovonas-core  ──非 root（nas）──
              │  Unix socket 0600，SO_PEERCRED，长度前缀帧
              ▼
 ovonas-helper ──root──
-      ├─ 白名单 RPC（51 个方法，禁止任意 Shell）
+      ├─ 白名单 RPC（54 个方法，禁止任意 Shell）
       ├─ 存储安全复检 / 命令白名单执行
       ├─ openat + *at 文件访问（切换目标 UID/GID）
       ├─ SMB / NFS 配置生成与服务重载
@@ -179,7 +179,8 @@ sudo systemctl status ovonas-core ovonas-helper.socket
 - 设置 → 用户支持新建、编辑、删除用户：可修改用户名（登录名）、显示名/昵称、密码、角色权限、禁用状态及宿主机 UID/GID。
 - 修改用户名或宿主机 UID/GID 需要 `user.update` 重新认证并同步 Helper 身份映射；映射同步失败会回滚本次用户更新，避免 Core 与 Helper 不一致。
 - 修改密码、角色、禁用状态或用户名后会吊销该用户现有会话；新密码/用户名立即生效，删除用户仍需要 `user.delete` 二次认证。
-- **统一 Linux 密码**：每个 ovoNAS 用户映射一个宿主机已有 Linux 账号；Web/API 登录、WebDAV、FTP 与高危操作二次认证全部由 Helper 走 PAM 校验该 Linux 账号密码，修改密码通过 Helper `chpasswd` 同步修改 Linux 账号，并同步 Samba 密码。Core 数据库不保存密码哈希。创建用户时仍必须映射宿主机已有 UID/GID，不会自动 `useradd`。
+- **统一 Linux 账号与密码**：每个 ovoNAS 用户对应宿主机 Linux 账号；Web/API 登录、WebDAV、FTP 与高危操作二次认证全部由 Helper 走 PAM 校验该 Linux 账号密码，修改密码通过 Helper `chpasswd` 同步修改 Linux 账号，并同步 Samba 密码。Core 数据库不保存密码哈希。
+- **用户生命周期同步 Linux**：创建用户时 Helper 创建同名 Linux 用户与主组（使用给定 UID/GID；同名同 UID/GID 已存在则复用）；改名同步 `usermod -l` / `groupmod -n`；修改 UID/GID 同步 `usermod -u` / `usermod -g` / 必要时 `groupmod -g` 或 `groupadd`；删除用户同步 `userdel` 并清理私有主组，不删除用户文件；修改 UID/GID 不会自动递归 `chown` 已有文件；ovoNAS 共享用户组仍为逻辑组，尚未同步为 Linux 附加组。
 - 首次安装创建的 `admin` 即受保护的**超级管理员**（旧安装升级时自动将最早启用的管理员设为超级管理员，全局最多一个）：不可删除、不可禁用、不可降级为其他角色；可修改昵称、密码与用户名，界面会显示「超级管理员 · 受保护」并禁用对应控件。
 
 ### 共享与协议

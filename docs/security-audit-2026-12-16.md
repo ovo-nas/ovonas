@@ -273,3 +273,15 @@
 - 改密：新增 Helper `user_set_password`，由身份映射解析宿主机 Linux 用户名后无参数调用 `chpasswd`，用户名/密码通过 stdin 传入并零化，拒绝换行/NUL；命令白名单新增 `chpasswd`（仅接受空参数）。创建用户/首次安装/修改密码时执行；失败则回滚 Core 用户记录或删除刚创建用户。Samba 密码继续通过 `smb_set_password` 同步。
 - 清理：移除上一版内部 `credentials.map` 方案及 `/var/lib/ovonas/credentials.map`、`user_credential_put` RPC；RPC 白名单为 51 个方法（新增 `user_authenticate`、`user_set_password`）。
 - 动态验证：将 Core `admin`（映射 UID 1000 的 `debian` Linux 账号）密码设置为 `ovonas-dev` 后，Web 登录与二次认证均走 PAM 成功、错密 401；创建映射 UID 1001 宿主机 `admin` 的临时管理员（密码 `lin-pass-1`），登录与二次认证成功；后台修改密码后 `chpasswd` 更新该 Linux 账号，旧密码登录/二次认证失败、新密码立即成功；临时用户删除，宿主机 `admin` 密码恢复；`credentials.map` 已删除。common/helper/core 全量测试与 clippy 通过。
+
+
+---
+
+## 14. 用户生命周期同步 Linux 补充（2026-12-19）
+
+- Helper 新增 3 个白名单 RPC（总数 54）：`linux_user_ensure`、`linux_user_sync`、`linux_user_delete`；命令白名单新增 `useradd`、`usermod`、`userdel`、`groupadd`、`groupmod`、`groupdel`，每个命令只接受固定参数模板（用户名白名单字符、UID/GID 1000..60000、禁止 `-r`/shell/任意选项）。
+- 创建用户：Core 先 `linux_user_ensure` 创建/复用同名同 UID/GID 的 Linux 用户与主组（若 UID/GID 被其他账号占用则冲突），再写 `identity.map` 和 `chpasswd` 密码；失败按顺序回滚 Linux 账号、身份映射与数据库记录。首次安装未指定 UID/GID 时自动从 ≥10000 分配，不再默认占用宿主机 1000。
+- 改名/改 UID/GID：`linux_user_sync` 按当前 UID 找到 Linux 用户，执行 `usermod -l` + 私有组 `groupmod -n`；GID 变更必要时 `groupmod -g` 或 `groupadd` 后 `usermod -g`；UID 变更检查占用后 `usermod -u`；随后同步身份映射，失败回滚数据库并尝试反向同步。改名要求映射的 Linux 用户名与 ovoNAS 旧用户名一致（或已等于新用户名），旧映射不一致时明确拒绝而非误改其他宿主机账号。
+- 删除用户：票据消费后先校验超级/最后管理员保护，再调用 `linux_user_delete` 删除同名 Linux 用户及私有主组（`userdel` 不带 `-r`，保留文件），最后删除 Core 记录与身份映射。
+- 边界：UID/GID 变更不自动递归 `chown` 既有文件；ovoNAS 共享 ACL 用户组仍是逻辑组，尚未同步 Linux 附加组；宿主机已有映射但用户名不一致的旧账号不会自动改名，改名前需把映射调整到同名 Linux 账号。
+- 动态验证：创建 `ovosync`(UID/GID 10250) → 宿主机出现同名 Linux 用户/组，PAM 登录与二次认证成功；改名 `ovosync2` 后宿主用户名/组名同步、旧名登录失败新名成功；改 UID/GID 10251 后 `/etc/passwd` 与主组同步且登录成功；删除后宿主用户与组均不存在。

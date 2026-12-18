@@ -30,7 +30,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 51 个白名单 RPC            │
+                                               │ - 54 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
                                                │ - SMB/NFS 配置重载           │
@@ -99,7 +99,8 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 - 票据消费：Core 调用 Helper；Helper `verify_and_consume` 原子校验并消费；到期/重放/目标不符均拒绝并审计。
 - 新增操作：`audit.clear` 也已接入票据链（Core 通过 `ConsumeTicket` 消耗，动作 `audit.clear`）。
 - 角色矩阵：Administrator / Operator / User / ReadOnly；`StorageDestructive` 仅 Administrator；`ConfigEdit` 仅 Administrator；Operator 可挂载/共享/应用管理（scoped 用户管理）。
-- 用户管理：`PATCH /users/{id}` 支持修改用户名、显示名、密码、角色、禁用状态与宿主机 UID/GID；用户名/UID/GID 变更属于身份映射变更，必须携带 `user.update` 票据并同步 Helper 身份映射；密码通过 Helper `chpasswd` 同步修改该映射 Linux 账号，失败回滚用户记录；密码/角色/禁用/用户名变更会吊销该用户现有会话。Core 用户表不保存密码哈希。
+- 用户管理：`PATCH /users/{id}` 支持修改用户名、显示名、密码、角色、禁用状态与宿主机 UID/GID；用户名/UID/GID 变更属于身份映射变更，必须携带 `user.update` 票据，并通过 `linux_user_sync` 同步 Linux 账号（改名、UID/GID），再同步 Helper 身份映射；密码通过 Helper `chpasswd` 同步修改 Linux 账号；任一同步失败回滚用户记录/宿主改动。密码/角色/禁用/用户名变更会吊销该用户现有会话。Core 用户表不保存密码哈希。
+- Linux 用户生命周期：`POST /users` / 首次安装先 `linux_user_ensure` 创建同名 Linux 用户和主组（给 UID/GID 已被其他账号占用则冲突；同名同 UID/GID 复用），再写身份映射与密码；`DELETE /users/{id}` 票据校验和删除预检通过后先 `linux_user_delete` 删除 Linux 用户及私有主组（保留文件），再删除数据库记录；首次安装未指定 UID/GID 自动从 ≥10000 分配。共享 ACL 的 ovoNAS 用户组仍为逻辑组，未同步到 Linux 附加组。
 - 超级管理员：`setup/admin` 创建的首个管理员标记 `is_super_admin=1`（迁移 0008 为已有安装提升最早启用的管理员，部分唯一索引保证最多一个）。`users::update` 禁止降级或禁用，`users::delete` 禁止删除，返回 `user.super_admin_protected`；仍可修改昵称、密码、用户名等资料。
 
 ### 4.4 任务状态机
@@ -128,13 +129,13 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（51 个）
+### 5.2 RPC 白名单（54 个）
 
 | 类别 | 方法 |
 |---|---|
 | 基础 | `ping`、`get_system_info`、`get_system_metrics`、`get_network_info`、`get_service_status`、`check_dependencies` |
 | 认证/票据 | `verify_password`、`consume_ticket` |
-| 身份/认证 | `identity_put`、`identity_remove`、`identity_list`、`user_authenticate`、`user_set_password` |
+| 身份/认证 | `identity_put`、`identity_remove`、`identity_list`、`user_authenticate`、`user_set_password`、`linux_user_ensure`、`linux_user_sync`、`linux_user_delete` |
 | 共享/配置 | `smb_apply`、`nfs_apply`、`smb_set_password`、`config_patch` |
 | 运行时 | `get_runtime_status`、`runtime_list_containers` |
 | 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_auto_mount`、`storage_scrub`、`storage_btrfs_device_add`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |
@@ -155,7 +156,7 @@ queued ──▶ running ──▶ succeeded
 
 - 设备标识只接受 `/dev/disk/by-id/...` / `by-partuuid` / `by-uuid` 稳定路径；`/dev/sdX` 只能展示不能作为授权目标。
 - 系统盘保护：根、`/boot`、`/efi`、swap、内核 `root=`、`fstab`、LVM/LUKS/DM 依赖链独立判定；软/硬锁。
-- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`chpasswd`（无参数，stdin 传入，密码零化）、`exportfs`、`docker`（只读）、`sfdisk`、内部 `ovonas-zerofill`。
+- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`chpasswd`（无参数，stdin 传入，密码零化）、`useradd`/`usermod`/`userdel`/`groupadd`/`groupmod`/`groupdel`（严格固定模板，拒绝 `-r`/shell/任意参数）、`exportfs`、`docker`（只读）、`sfdisk`、内部 `ovonas-zerofill`。
 - Btrfs 多设备 UUID 解析：同时扫描 `/dev/disk/by-uuid` 与 `/sys/fs/btrfs/<uuid>/devices/<kernel>`，保证任意成员作为挂载源都能匹配。
 - 池根目录属主：创建/导入成功后按任务发起者宿主 UID/GID 设置挂载点属主（0750）。
 - 销毁/删除：销毁任务成功后在任务执行器中删除池记录并清理关联告警；`DELETE /storage/pools/{id}` 仍保留为仅删记录接口。
