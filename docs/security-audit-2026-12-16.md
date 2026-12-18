@@ -284,4 +284,5 @@
 - 改名/改 UID/GID：`linux_user_sync` 按当前 UID 找到 Linux 用户，执行 `usermod -l` + 私有组 `groupmod -n`；GID 变更必要时 `groupmod -g` 或 `groupadd` 后 `usermod -g`；UID 变更检查占用后 `usermod -u`；随后同步身份映射，失败回滚数据库并尝试反向同步。改名要求映射的 Linux 用户名与 ovoNAS 旧用户名一致（或已等于新用户名），旧映射不一致时明确拒绝而非误改其他宿主机账号。
 - 删除用户：票据消费后先校验超级/最后管理员保护，再调用 `linux_user_delete` 删除同名 Linux 用户及私有主组（`userdel` 不带 `-r`，保留文件），最后删除 Core 记录与身份映射。
 - 边界：UID/GID 变更不自动递归 `chown` 既有文件；ovoNAS 共享 ACL 用户组仍是逻辑组，尚未同步 Linux 附加组；宿主机已有映射但用户名不一致的旧账号不会自动改名，改名前需把映射调整到同名 Linux 账号。
+- 创建自动分配：`GET /users/next-host-ids` 调用 Helper `linux_user_next_ids` 从 ≥10000 遍历宿主机 NSS 找同时空闲的 UID=GID，Core 再排除数据库现有映射；前端新建用户弹窗自动填充两个只读字段并在提交时用该值计算 `user.create` 票据摘要，用户不再手工填写。
 - 动态验证：创建 `ovosync`(UID/GID 10250) → 宿主机出现同名 Linux 用户/组，PAM 登录与二次认证成功；改名 `ovosync2` 后宿主用户名/组名同步、旧名登录失败新名成功；改 UID/GID 10251 后 `/etc/passwd` 与主组同步且登录成功；删除后宿主用户与组均不存在。
