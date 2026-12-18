@@ -260,3 +260,16 @@
 - 仓储层强制保护：超级管理员不可被降级为其他角色、不可被禁用、不可被删除，返回稳定错误码 `user.super_admin_protected`；普通管理员仍受“至少保留一个启用管理员”保护。超级管理员可修改昵称、密码、用户名等资料。
 - 前端用户列表显示“超级管理员 · 受保护”，编辑弹窗禁用角色选择与禁用勾选，删除按钮禁用；后端仍独立校验，不能仅靠界面绕过。
 - 已验证迁移后 `admin` 自动成为超级管理员，降级/禁用/删除均返回 409 `user.super_admin_protected` 且账号保持存在。
+
+
+---
+
+## 13. 统一账号密码补充（2026-12-19）
+
+- 目标：Web 登录、WebDAV、FTP、SMB 与高危操作二次认证统一为同一个 ovoNAS 账号密码，不再要求管理员记忆另一套宿主机 PAM/sudo 密码；宿主机 Linux `/etc/shadow` 密码保持不变。
+- Core `identity_sync` 启动时对账全部用户，并通过新 RPC `user_credential_put` 把账号 Argon2id PHC 哈希同步到 Helper；创建用户、修改用户名/密码后增量同步。
+- Helper 新增 root `0600` 的 `/var/lib/ovonas/credentials.map`（`CredentialMap`，只保存 `user_id/username/Argon2 PHC`，不保存明文，不返回给 Core，不写审计，拒绝符号链接与非 0600 权限）；`verify_password` 优先按 ovoNAS 用户名查找该凭据并在阻塞线程用 Argon2 独立校验，未同步的旧安装/测试账号回退原 PAM `ovonas` 校验。
+- `IdentityRemove` 同时清理凭据；用户名变更/删除后旧条目不会遗留可认证状态；密码错误仍计入 Helper 限流（`auth.reauth_failed`），票据签发/一次性消费语义不变。
+- 管理员修改密码仍会吊销该用户现有会话；SMB 密码同步保持原有 `smb_set_password`（映射宿主机 UID 的 Samba 账号）。
+- RPC 白名单增至 50 个方法（新增 `user_credential_put`）。
+- 动态验证：创建映射到**锁定宿主机账号**（`passwd -l`，PAM 无法认证）的临时管理员，Web 登录与二次认证均接受同一 ovoNAS 密码；修改密码后旧密码二次认证/登录失败、新密码立即生效；临时用户与宿主测试账号已清理。

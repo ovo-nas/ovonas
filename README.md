@@ -87,11 +87,11 @@ ovonas-core  ──非 root（nas）──
              │  Unix socket 0600，SO_PEERCRED，长度前缀帧
              ▼
 ovonas-helper ──root──
-      ├─ 白名单 RPC（49 个方法，禁止任意 Shell）
+      ├─ 白名单 RPC（50 个方法，禁止任意 Shell）
       ├─ 存储安全复检 / 命令白名单执行
       ├─ openat + *at 文件访问（切换目标 UID/GID）
       ├─ SMB / NFS 配置生成与服务重载
-      ├─ PAM `ovonas` 二次认证 + 一次性 HMAC 票据
+      ├─ 统一账号凭据（Argon2）二次认证 + PAM 回退 + 一次性 HMAC 票据
       └─ 审计日志（SQLite + JSONL）
 ```
 
@@ -179,6 +179,7 @@ sudo systemctl status ovonas-core ovonas-helper.socket
 - 设置 → 用户支持新建、编辑、删除用户：可修改用户名（登录名）、显示名/昵称、密码、角色权限、禁用状态及宿主机 UID/GID。
 - 修改用户名或宿主机 UID/GID 需要 `user.update` 重新认证并同步 Helper 身份映射；映射同步失败会回滚本次用户更新，避免 Core 与 Helper 不一致。
 - 修改密码、角色、禁用状态或用户名后会吊销该用户现有会话；新密码/用户名立即生效，删除用户仍需要 `user.delete` 二次认证。
+- **统一密码**：Web 登录、WebDAV、FTP、SMB 与高危操作二次认证共用同一个 ovoNAS 账号密码。Helper 在 root `0600` 的 `credentials.map` 中保存 Core 同步的 Argon2 哈希并独立校验，旧安装未同步时自动回退 PAM；不会修改宿主机 Linux 账号密码。
 - 首次安装创建的 `admin` 即受保护的**超级管理员**（旧安装升级时自动将最早启用的管理员设为超级管理员，全局最多一个）：不可删除、不可禁用、不可降级为其他角色；可修改昵称、密码与用户名，界面会显示「超级管理员 · 受保护」并禁用对应控件。
 
 ### 共享与协议
@@ -215,7 +216,7 @@ Helper（root）：只信 SO_PEERCRED + PAM 校验 + 白名单 + 独立复检
 ```
 
 - **Core 永不碰 root**：所有特权操作走 Helper；Core 不直接访问用户文件。
-- **一次性授权**：高危操作输入密码 → Helper PAM `ovonas` 校验 → 签发绑定 `op + target + digest + nonce + TTL≈120s` 的 HMAC 票据 → 消费即失效。
+- **一次性授权**：高危操作输入 ovoNAS 账号密码 → Helper 用同步的 Argon2 凭据独立校验（旧安装未同步时回退 PAM `ovonas`）→ 签发绑定 `op + target + digest + nonce + TTL≈120s` 的 HMAC 票据 → 消费即失效。
 - **票据防绑定**：前端、Core、Helper 使用同一套 `operation_digest` 规则（规范化 JSON + SHA-256）；目标只能是稳定标识或池 UUID。
 - **文件安全**：Helper 用 `openat` / `*at` 与 `O_NOFOLLOW` 防路径穿越、符号链接逃逸；通过 `CredentialGuard` 临时切换 `fsuid/fsgid/groups` 执行，结束后恢复。
 - **回收站隔离**：`.ovonas-trash` 根目录 root:root `0711`，用户子目录 `0700`；普通列表与直接路径访问都屏蔽回收站目录。

@@ -30,7 +30,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 49 个白名单 RPC            │
+                                               │ - 50 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
                                                │ - SMB/NFS 配置重载           │
@@ -68,7 +68,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 - `shares.rs`、`smb.rs`、`nfs.rs`、`webdav.rs`、`ftp.rs`：共享配置与内置协议服务。
 - `audit.rs`：Core SQLite + JSONL 双写，过滤/分页/计数/清空。
 - `settings.rs`：白名单配置校验与写回（生产由 Helper 落盘）。
-- `identity_sync.rs`：启动时强制对账用户 ↔ 宿主机 UID/GID 映射。
+- `identity_sync.rs`：启动时强制对账用户 ↔ 宿主机 UID/GID 映射，并同步账号 Argon2 凭据到 Helper。
 - `catalog.rs`：本地 Compose Catalog 读取与结构化 YAML 风险扫描。
 - `db.rs`：SQLite 打开、迁移、升级前 `VACUUM INTO` 备份。
 
@@ -93,7 +93,8 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 ### 4.3 认证与一次票据
 
 - 登录：`admin_users` + Argon2id；失败按用户限流；会话 Cookie `HttpOnly Secure SameSite=Lax`；CSRF token 只存内存。
-- 二次认证：前端 `POST /auth/reauth` 只提交密码（当前登录名作为宿主机/管理员身份），Core 转发 `VerifyPassword`，Helper PAM service `ovonas` 校验后签发 HMAC 票据。
+- 二次认证：前端 `POST /auth/reauth` 只提交密码，Core 转发 `VerifyPassword`；Helper 优先用从 Core 同步的账号 Argon2 凭据（`/var/lib/ovonas/credentials.map`，root 0600）独立校验，旧安装尚未同步该用户时回退 PAM service `ovonas`，通过后签发 HMAC 票据。
+- 统一密码：Core 启动对账、创建用户、修改用户名/密码时通过 `user_credential_put` 同步账号 Argon2 PHC 哈希；Web/API、WebDAV、FTP、SMB（映射宿主机用户的 Samba 密码）与二次认证共用同一 ovoNAS 账号密码；不会修改宿主机 Linux `/etc/shadow` 密码。
 - 票据内容：`op + target + operation_digest + nonce + expires_at`，TTL≈120s；摘要由规范化 JSON + SHA-256 计算（`operation_digest`）。
 - 票据消费：Core 调用 Helper；Helper `verify_and_consume` 原子校验并消费；到期/重放/目标不符均拒绝并审计。
 - 新增操作：`audit.clear` 也已接入票据链（Core 通过 `ConsumeTicket` 消耗，动作 `audit.clear`）。
@@ -127,13 +128,13 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（49 个）
+### 5.2 RPC 白名单（50 个）
 
 | 类别 | 方法 |
 |---|---|
 | 基础 | `ping`、`get_system_info`、`get_system_metrics`、`get_network_info`、`get_service_status`、`check_dependencies` |
 | 认证/票据 | `verify_password`、`consume_ticket` |
-| 身份 | `identity_put`、`identity_remove`、`identity_list` |
+| 身份 | `identity_put`、`identity_remove`、`identity_list`、`user_credential_put` |
 | 共享/配置 | `smb_apply`、`nfs_apply`、`smb_set_password`、`config_patch` |
 | 运行时 | `get_runtime_status`、`runtime_list_containers` |
 | 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_auto_mount`、`storage_scrub`、`storage_btrfs_device_add`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |
