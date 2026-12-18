@@ -286,3 +286,13 @@
 - 边界：UID/GID 变更不自动递归 `chown` 既有文件；ovoNAS 共享 ACL 用户组仍是逻辑组，尚未同步 Linux 附加组；宿主机已有映射但用户名不一致的旧账号不会自动改名，改名前需把映射调整到同名 Linux 账号。
 - 创建自动分配：`GET /users/next-host-ids` 调用 Helper `linux_user_next_ids` 从 ≥10000 遍历宿主机 NSS 找同时空闲的 UID=GID，Core 再排除数据库现有映射；前端新建用户弹窗自动填充两个只读字段并在提交时用该值计算 `user.create` 票据摘要，用户不再手工填写。
 - 动态验证：创建 `ovosync`(UID/GID 10250) → 宿主机出现同名 Linux 用户/组，PAM 登录与二次认证成功；改名 `ovosync2` 后宿主用户名/组名同步、旧名登录失败新名成功；改 UID/GID 10251 后 `/etc/passwd` 与主组同步且登录成功；删除后宿主用户与组均不存在。
+
+
+---
+
+## 15. 销毁已挂载存储池校验修复（2026-12-19）
+
+- 现象：管理员（含普通管理员）对已挂载池执行合并删除时，重新认证成功但任务报 `storage.device_busy`：`/dev/vdc 挂载于 /mnt/hdd`；实际计划第一步就是 `umount`。
+- 原因：Helper `destroy_pool` 的 verify 对每个成员调用通用 `ensure_destructive_target`（禁止任何挂载），未豁免该池自身挂载点。
+- 修复：新增 `ensure_destructive_target_for_unmount(scan, host, device, allowed_mount_path)`；仅允许成员设备挂载在**当前池自己的 mount_path**（此前已校验该挂载点 UUID 与池记录一致），其他挂载路径仍拒绝；销毁计划仍先执行 `umount` 再 `wipefs`，缺失成员继续跳过。
+- 测试：新增“销毁已挂载池成功”和“成员挂载在其他路径仍拒绝”两个 Helper 集成测试，全部通过；已部署 Helper。
