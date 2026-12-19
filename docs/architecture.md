@@ -100,7 +100,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 - 新增操作：`audit.clear` 也已接入票据链（Core 通过 `ConsumeTicket` 消耗，动作 `audit.clear`）。
 - 角色矩阵：Administrator / Operator / User / ReadOnly；`StorageDestructive` 仅 Administrator；`ConfigEdit` 仅 Administrator；Operator 可挂载/共享/应用管理（scoped 用户管理）。
 - 用户管理：`PATCH /users/{id}` 支持修改用户名、显示名、密码、角色、禁用状态与宿主机 UID/GID；用户名/UID/GID 变更属于身份映射变更，必须携带 `user.update` 票据，并通过 `linux_user_sync` 同步 Linux 账号（改名、UID/GID），再同步 Helper 身份映射；密码通过 Helper `chpasswd` 同步修改 Linux 账号；任一同步失败回滚用户记录/宿主改动。密码/角色/禁用/用户名变更会吊销该用户现有会话。Core 用户表不保存密码哈希。
-- Linux 用户生命周期：`GET /users/next-host-ids` 通过 Helper `linux_user_next_ids` 查询宿主机与数据库都空闲的下一个 UID/GID（两者相同，≥10000），前端创建弹窗自动填入只读展示，重新认证票据绑定该 UID/GID；`POST /users` / 首次安装先 `linux_user_ensure` 创建同名 Linux 用户和主组（UID/GID 被其他账号占用则冲突；同名同 UID/GID 复用），再写身份映射与密码；`DELETE /users/{id}` 票据校验和删除预检通过后先 `linux_user_delete` 删除 Linux 用户及私有主组（保留文件），再删除数据库记录；首次安装未指定 UID/GID 自动从 ≥10000 分配。共享 ACL 的 ovoNAS 用户组仍为逻辑组，未同步到 Linux 附加组。
+- Linux 用户生命周期：`GET /users/next-host-ids` 通过 Helper `linux_user_next_ids` 查询宿主机与数据库都空闲的下一个 UID/GID（两者相同，≥10000），前端创建弹窗自动填入只读展示，重新认证票据绑定该 UID/GID；`POST /users` / 首次安装先 `linux_user_ensure` 创建同名 Linux 用户和主组（已有同名 Linux 用户或 UID/GID 被占用则冲突拒绝，不接管已有账号），再写身份映射与密码；`DELETE /users/{id}` 票据校验和删除预检通过后先 `linux_user_delete` 删除 Linux 用户及私有主组（保留文件），再删除数据库记录；首次安装未指定 UID/GID 自动从 ≥10000 分配。共享 ACL 的 ovoNAS 用户组仍为逻辑组，未同步到 Linux 附加组。
 - 首次安装令牌：`POST /setup/admin` 在 users 表为空时仍必须携带 Helper 校验的 root `0600` `/var/lib/ovonas/setup-token`；缺少/错误返回 `auth.setup_token_invalid`，防止未初始化实例被匿名抢注。
 - 超级管理员：`setup/admin` 创建的首个管理员标记 `is_super_admin=1`（迁移 0008 为已有安装提升最早启用的管理员，部分唯一索引保证最多一个）。`users::update` 禁止降级或禁用，`users::delete` 禁止删除，返回 `user.super_admin_protected`；仍可修改昵称、密码、用户名等资料。
 
