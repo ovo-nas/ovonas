@@ -66,7 +66,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 - `storage_monitor/`：Core 启动时先对上次为 `online` 且成员盘齐全的池调用 Helper `StorageAutoMount` 自动挂载（成员缺失/用户主动卸载的不自动挂）；随后每 5 秒只读探测设备，成员盘缺失自动调用 Helper `StorageAutoUnmount`，更新池状态与告警表，并在实际未挂载时校正陈旧状态。
 - `file_access.rs`：统一文件 RPC 客户端（Core 只流过数据/分块）。
 - `shares.rs`、`smb.rs`、`nfs.rs`、`webdav.rs`、`ftp.rs`：共享配置与内置协议服务。
-- `audit.rs`：Core SQLite + JSONL 双写，过滤/分页/计数/清空。
+- `audit.rs`：Core SQLite + JSONL 双写；JSONL 文件 `0620 root:nas` + `chattr +a` 只追加，清空操作只删除可查询 SQLite 表、不截断文件。
 - `settings.rs`：白名单配置校验与写回（生产由 Helper 落盘）。
 - `identity_sync.rs`：启动时强制对账用户 ↔ 宿主机 UID/GID 映射；通过 Helper `chpasswd` 同步 Linux 密码。
 - `catalog.rs`：本地 Compose Catalog 读取与结构化 YAML 风险扫描。
@@ -92,7 +92,9 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 
 ### 4.3 认证与一次票据
 
+- 管理面：`[server] bind` 非回环监听必须启用 `[server.tls]`（证书/私钥存在且可解析），否则配置校验拒绝启动；TLS 同时用于内置 WebDAV/FTPS。回环可保持 HTTP + 本地/反向代理 HTTPS。
 - 登录：Core 查找 ovoNAS 用户名 → Helper `user_authenticate` 解析映射的宿主机 Linux 用户名 → PAM 校验密码；不存在/未映射用户也执行占位 PAM 校验以降低时序枚举；失败按用户限流；会话 Cookie `HttpOnly Secure SameSite=Lax`；CSRF token 只存内存。
+- 票据持久化：Helper `helper-ticket.consumed`（root 0600）记录非本 helper-ticket.key 的已消费 nonce 及过期时间，重放防护跨 Helper 重启；启动时清理过期 nonce。
 - 二次认证：前端 `POST /auth/reauth` 只提交密码；Core 始终使用当前会话用户名（忽略请求体 `admin_user`）转发 `VerifyPassword`；Helper 只对已映射到宿主 Linux 账号的 Core 用户做 PAM `ovonas` 校验（未映射 fail-closed），限流键使用归一化用户名。
 - 统一 Linux 密码：Web/API 登录、WebDAV、FTP 与二次认证共享同一个映射 Linux 账号密码（PAM）；创建用户和修改密码通过 Helper `user_set_password` 执行 `chpasswd` 更新该 Linux 账号，并继续同步 Samba 密码；Core 用户表不保存密码哈希（迁移 0009 删除 `password_hash`）。
 - 票据内容：`op + target + operation_digest + nonce + expires_at`，TTL≈120s；摘要由规范化 JSON + SHA-256 计算（`operation_digest`）。

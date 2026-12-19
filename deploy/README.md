@@ -118,14 +118,14 @@ Core 不持有任何 capability。若要把 `server.bind` 改为 `<1024` 端口�
 
 完整字段见 [`config.example.toml`](config.example.toml) 与 `crates/ovonas-common/src/config.rs`。
 
-- `[server].bind`：默认 `127.0.0.1:8443`；对外部署可改 `0.0.0.0:8443` 并置于 HTTPS 反向代理后（Core 当前内置管理面为 HTTP）。
+- `[server].bind`：默认 `127.0.0.1:8443`；Core 内置 HTTPS 管理面（`[server.tls]`）。任何非回环监听必须启用 TLS，否则配置校验拒绝启动；反向代理场景可绑定回环并由本地 HTTPS 代理转发。
 - `[server.trusted_proxies]`：只有列出的反向代理地址才会采信 `X-Forwarded-*`。
 - `[helper].core_uid`：必须等于 `id -u nas`；`0` 为 fail-closed。
 - `[helper].ticket_key_file`：`/var/lib/ovonas/helper-ticket.key`（Helper 首次启动生成 0600）。
 - `[storage].strict_pool_root` 与 `pool_root`：严格模式（由 Helper `policy::ensure_mount` 强制挂载点必须在 `pool_root` 内）。**不要**用 `ProtectSystem=strict` / `ReadWritePaths` 给 Helper 做挂载沙箱，原因同上。
 - `[shares]`：
   - `webdav_enabled` / `ftp_enabled`：Core 进程内服务监听地址；文件 I/O 仍经 Helper。
-  - `[server.tls] enabled=true` + `certificate` / `private_key`：为内置 WebDAV 与 FTP 启用 TLS/FTPS（缺失或加载失败时对应服务拒绝启动）。
+  - `[server.tls] enabled=true` + `certificate` / `private_key`：为 Core 管理面 HTTPS 与内置 WebDAV / FTP 启用 TLS/FTPS（缺失/不匹配时拒绝启动；非回环 WebDAV/FTP 明文监听会被配置校验拒绝）。自签示例：`openssl req -x509 -newkey rsa:2048 -nodes -keyout server.key -out server.crt -subj "/CN=ovonas.local" -addext "subjectAltName=DNS:ovonas.local,DNS:localhost,IP:127.0.0.1"`，证书/私钥安装为 `0640 root:nas`。
   - `smb_enabled`：Helper 生成 `/etc/samba/ovonas.d/ovonas-shares.conf`，执行 `smbcontrol smbd reload-config`；SMB 密码通过 `smbpasswd` 同步。
   - `nfs_enabled`：写入 `/etc/exports.d/ovonas.exports`，执行 `exportfs -ra`。
 

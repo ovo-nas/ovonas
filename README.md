@@ -124,7 +124,7 @@ cd ovonas
 
 cd web && npm ci && npm run build && cd ..
 make dev-ui
-# 打开 http://127.0.0.1:8443，开发模式账号 admin / 密码 ovonas-dev
+# 打开 http://127.0.0.1:8443，账号 admin，密码由脚本随机生成并打印（也可设 OVONAS_ADMIN_PASSWORD 指定）
 ```
 
 `tools/dev-ui.sh` 使用临时目录生成开发配置，启动非特权 Helper 与 Core；Ctrl-C 后数据可随时删除。**开发模式（dev-auth / allow_non_root）不能用于生产。**
@@ -285,7 +285,7 @@ make dev-ui      # 一键启动本机体验实例
 
 根据静态安全审查已完成优先修复：二次认证强制绑定当前会话用户且 Helper 未映射直接 fail-closed（含限流键归一化）；首次安装令牌（root `0600` `/var/lib/ovonas/setup-token`）；挂载点/池根目录逐级 `openat(O_NOFOLLOW|O_DIRECTORY)` 与 fd `fchown/fchmod`；回收站元数据 `O_NONBLOCK` + 仅普通文件 + 8 KiB 上限并在切换身份后读取；NFS 默认拒绝并要求明确客户端/CIDR（禁止 `*`、不支持按用户组过滤）；Helper 文件权限只采用 NSS 组不信任 Core GID；SMB 空授权列表默认拒绝而非全开放；分区目标补充父盘/其他分区占用校验；空设备列表文件系统 UUID 校验 fail-closed；文件转移任务要求 FileRead+FileWrite 且核对所有者；任务列表/详情/SSE 对非管理员按 owner 过滤；文件传输会话绑定 `user_id`、按用户 16 并发上限并把 I/O 移出全局会话锁；设置写回默认禁用本地回退；禁止接管既有 Linux 账号/复用既有 GID；CLI 会话文件安全打开/原子替换；Web 静态安装拒绝符号链接并先清理旧文件；PAM 模板改为最小 `pam_unix` 栈；CSP/nosniff/X-Frame-Options/Referrer-Policy；WebDAV SQL LIKE 转义与站点外链协议校验；Helper 身份映射临时文件创建即 0600。
 
-未在本轮完全收敛的残余边界：管理面 HTTPS/WebDAV/FTP TLS 默认只改为回环绑定但仍可由部署配置为明文非回环（需反向代理 HTTPS 或启用 TLS）；审计日志文件仍由 Core/Helper 双写，尚未拆分为独立只追加通道；票据消费表仍在 Helper 内存中（重启后 TTL 120s 内旧票据窗口）；`tools/dev-ui.sh` 固定 `/tmp/ovonas-dev` 与开发弱口令；批量永久删除仍非原子回滚。
+残余项已继续收敛：Core 管理面内置 TLS（`[server.tls]`），非回环 `server.bind`、WebDAV、FTP 在未启用 TLS 时配置校验直接拒绝；审计 JSONL 改为 `root:nas 0620` + `chattr +a` 只追加，Core 清空只删可查询表不再截断 JSONL；票据已消费 nonce 持久化到 root `0600` `helper-ticket.consumed`（Helper 重启后仍防重放）；CLI 会话文件、dev-ui 随机临时目录/随机密码、批量删除预检+两阶段暂存（校验/重命名失败可回滚）均已修复。
 
 ---
 

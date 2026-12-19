@@ -325,3 +325,19 @@
 残余（后续建议）：Core 管理面内置 TLS/反代强制策略；审计 JSONL 独立只追加通道；票据消费表持久化跨 Helper 重启；`tools/dev-ui.sh` 临时目录与弱口令；批量永久删除原子性。
 
 验证：`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、前端 typecheck/build 全部通过；KVM 部署后验证普通登录/二次认证、忽略 `admin_user=root` 提权尝试并返回 401、CSP/安全响应头生效、setup token 文件 root 0600 创建、共享配置正常重载。
+
+
+---
+
+## 17. 残余项完全收敛（2026-12-20）
+
+- **管理面与共享 TLS**：Core 内置 TLS 监听（`server.tls` 证书/私钥，`tls.rs`）；`Config::validate` 拒绝任何非回环 `server.bind`、`shares.webdav_bind`、`shares.ftp_bind` 在 `tls.enabled=false` 时启动；TLS 启用时校验证书/私钥存在并可解析。KVM 实测生成自签证书后 Core 管理面 HTTPS 8443、WebDAV HTTPS 8080、FTP FTPS 2121 全部启用，明文 HTTP 连接失败。
+- **审计只追加**：`/var/log/ovonas/audit.log` 改为 `0620 root:nas` + `chattr +a`（安装脚本写入并设置标志）；Core `AuditLog::clear` 只删除 SQLite 可查询表，不再截断/重写 JSONL。KVM 已验证 `lsattr` 为 `-----a--------e-------`，登录/二次认证写入正常，审计日志无写入错误。
+- **票据消费持久化**：`TicketSigner` 将已消费 nonce+过期时间持久化到 `helper-ticket.consumed`（root 0600，O_NOFOLLOW，严格一批），启动过滤过期并压缩；写入使用 append+sync_data，持久化失败拒绝票据。新增单测验证重建 signer 后旧票据仍返回 `Consumed`；VM 已生成 `helper-ticket.consumed` 并记录 newly consumed nonce。
+- **批量永久删除**：新增 `validate_purge_batch` 在 Helper 消费票据前检查路径、父子重叠、租约、存在性；`purge_batch` 先全部 `renameat_with(NOREPLACE)` 到同目录隐藏暂存名（任一失败逆序回滚原名），全部成功后再递归删除，避免部分原路径已删除的半成品状态；同时 `remove_live_path` 将 CredentialGuard 提前到打开父目录之前。
+- **dev-ui**：随机 `mktemp -d` 0700 临时目录（退出默认清理，`OVONAS_KEEP_DEV_DIR=1` 保留），随机 24 hex 开发密码并打印，不再固定 `/tmp/ovonas-dev` 与 `ovonas-dev` 弱口令。
+- **CLI/映射**：会话文件 `O_NOFOLLOW` 读取 + 创建即 0600 的临时文件原子 rename；identity.map 临时文件创建即 0600。
+- **部署脚本**：Web 安装前拒绝符号链接并清理旧目录；PAM 最小栈；smb.conf 检测忽略注释行，dry-run 不改文件；审计文件权限 0620+append-only。
+- 前端/文档：README、架构、部署说明、配置示例同步；CSP 主题脚本外置；Store 外链限定 http/https。
+
+验证：`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、前端 typecheck/build 通过；KVM 重新部署后 HTTPS 登录/二次认证、CSP/安全头、WebDAV/FTPS TLS、审计 append-only、setup token、票据消费状态文件均验证通过。

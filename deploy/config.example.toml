@@ -27,7 +27,9 @@ trusted_proxies = []
 hostname = "ovonas.local"
 
 [server.tls]
-# 为内置 WebDAV / FTP 服务启用 TLS/FTPS（Core 管理面本身仍建议反向代理 HTTPS）。
+# 为 Core 管理面 HTTPS 与内置 WebDAV / FTP 启用 TLS/FTPS。
+# 非回环 server.bind / webdav_bind / ftp_bind 在 enabled=false 时会被配置校验拒绝；
+# 回环部署可保持 false（由本机反向代理提供 HTTPS）。
 enabled = false
 # certificate = "/etc/ovonas/certificates/server.crt"
 # private_key = "/etc/ovonas/certificates/server.key"

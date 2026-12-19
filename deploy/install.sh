@@ -218,9 +218,9 @@ EOF
   local audit_log="/var/log/ovonas/audit.log"
   if [[ -e "$audit_log" ]]; then
     run chown root:"${NAS_GROUP}" "$audit_log"
-    run chmod 0660 "$audit_log"
+    run chmod 0620 "$audit_log"
   else
-    run install -m 0660 -o root -g "${NAS_GROUP}" /dev/null "$audit_log"
+    run install -m 0620 -o root -g "${NAS_GROUP}" /dev/null "$audit_log"
   fi
 
   # 程序目录必须属于 root：Helper 从这里以 root 运行，不能让 nas 替换二进制。
@@ -386,6 +386,21 @@ apply_systemd() {
 
   run systemd-tmpfiles --create "${TMPFILES_DIR}/ovonas.conf" ||
     warn "systemd-tmpfiles --create 失败，请检查 ${TMPFILES_DIR}/ovonas.conf"
+  local audit_log="/var/log/ovonas/audit.log"
+  if [[ -f "$audit_log" ]]; then
+    run chown root:"${NAS_GROUP}" "$audit_log" || true
+    run chmod 0620 "$audit_log" || true
+    if command -v chattr >/dev/null 2>&1; then
+      if [[ "$DRY_RUN" == true ]]; then
+        log "[dry-run] chattr +a ${audit_log}"
+      else
+        chattr +a "$audit_log" 2>/dev/null ||
+          warn "无法为 ${audit_log} 设置 append-only（文件系统可能不支持 chattr）"
+      fi
+    else
+      warn "未找到 chattr：无法设置审计日志 append-only 标志"
+    fi
+  fi
 
   log "systemctl daemon-reload"
   run systemctl daemon-reload || warn "systemctl daemon-reload 失败（容器内没有 systemd？）"

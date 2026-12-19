@@ -4,7 +4,7 @@
 # 仅用于本机体验与联调：
 #   - Helper 以当前用户运行（[helper].allow_non_root = true），不执行任何特权操作；
 #   - 二次认证使用 dev-auth 静态凭据，绝不用于生产；
-#   - 数据全部落在临时目录（默认 /tmp/ovonas-dev），可随时删除。
+#   - 数据落在 mktemp 创建的随机 0700 临时目录（除非显式 OVONAS_DEV_DIR）。
 #
 # 用法：
 #   tools/dev-ui.sh
@@ -13,10 +13,20 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DEV_DIR="${OVONAS_DEV_DIR:-/tmp/ovonas-dev}"
+AUTO_DEV_DIR=false
+if [[ -n "${OVONAS_DEV_DIR:-}" ]]; then
+  DEV_DIR="$OVONAS_DEV_DIR"
+else
+  DEV_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ovonas-dev.XXXXXX")"
+  AUTO_DEV_DIR=true
+fi
 BIND="${OVONAS_BIND:-127.0.0.1:8443}"
 ADMIN_USER="${OVONAS_ADMIN_USER:-admin}"
-ADMIN_PASSWORD="${OVONAS_ADMIN_PASSWORD:-ovonas-dev}"
+if [[ -n "${OVONAS_ADMIN_PASSWORD:-}" ]]; then
+  ADMIN_PASSWORD="$OVONAS_ADMIN_PASSWORD"
+else
+  ADMIN_PASSWORD="$(od -An -tx1 -N12 /dev/urandom | tr -d ' \n')"
+fi
 CORE_UID="$(id -u)"
 WEB_DIST="${OVONAS_WEB_DIST:-$ROOT/web/dist}"
 
@@ -76,7 +86,12 @@ HELPER_PID=$!
 cleanup() {
   kill "$CORE_PID" "$HELPER_PID" 2>/dev/null || true
   wait 2>/dev/null || true
-  say "已停止。日志：$DEV_DIR/core.log 、$DEV_DIR/helper.log"
+  if [[ "$AUTO_DEV_DIR" == true && "${OVONAS_KEEP_DEV_DIR:-}" != "1" ]]; then
+    rm -rf "$DEV_DIR"
+    say "已停止并清理随机临时目录。"
+  else
+    say "已停止。日志：$DEV_DIR/core.log 、$DEV_DIR/helper.log"
+  fi
 }
 trap cleanup EXIT INT TERM
 
@@ -111,7 +126,7 @@ cat <<INFO
   地址：   http://${BIND}
   账号：   ${ADMIN_USER}
   密码：   ${ADMIN_PASSWORD}
-  数据：   ${DEV_DIR}（可随时删除）
+  数据：   ${DEV_DIR}（随机临时目录；OVONAS_KEEP_DEV_DIR=1 可在退出后保留）
   日志：   ${DEV_DIR}/core.log 、 ${DEV_DIR}/helper.log
 
   Ctrl-C 停止。
