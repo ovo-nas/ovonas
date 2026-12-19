@@ -275,13 +275,17 @@ install_samba_include() {
     warn "未找到 ${smb_conf}：SMB 共享需要先安装 Samba；已跳过 include 配置"
     return 0
   fi
-  if grep -qF "$include_line" "$smb_conf"; then
+  if grep -Eq '^[[:space:]]*include[[:space:]]*=[[:space:]]*/etc/samba/ovonas\.d/ovonas-shares\.conf([[:space:]]*(#.*)?)?$' "$smb_conf"; then
     log "Samba 已包含 ovoNAS 共享片段"
     return 0
   fi
 
   local backup="${smb_conf}.ovonas.bak.$(date +%Y%m%d%H%M%S)"
   warn "将在 ${smb_conf} 末尾加入 ovoNAS include；原文件备份到 ${backup}"
+  if [[ "$DRY_RUN" == true ]]; then
+    log "[dry-run] 将备份 ${smb_conf} 并追加 include 行"
+    return 0
+  fi
   run cp -a "$smb_conf" "$backup"
   run install -d -m 0755 -o root -g root /etc/samba/ovonas.d
   {
@@ -323,7 +327,11 @@ install_web() {
     return 0
   fi
 
-  log "安装 Web UI 到 ${LIB_DIR}/web"
+  if find "$dist" -type l -print -quit | grep -q .; then
+    die "Web 构建产物包含符号链接，拒绝安装：${dist}"
+  fi
+  log "安装 Web UI 到 ${LIB_DIR}/web（先清理旧文件）"
+  run rm -rf "${LIB_DIR}/web"
   run install -d -m 0755 -o root -g root "${LIB_DIR}/web"
   run cp -a "${dist}/." "${LIB_DIR}/web/"
   run chown -R root:root "${LIB_DIR}/web"

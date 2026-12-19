@@ -296,3 +296,32 @@
 - 原因：Helper `destroy_pool` 的 verify 对每个成员调用通用 `ensure_destructive_target`（禁止任何挂载），未豁免该池自身挂载点。
 - 修复：新增 `ensure_destructive_target_for_unmount(scan, host, device, allowed_mount_path)`；仅允许成员设备挂载在**当前池自己的 mount_path**（此前已校验该挂载点 UUID 与池记录一致），其他挂载路径仍拒绝；销毁计划仍先执行 `umount` 再 `wipefs`，缺失成员继续跳过。
 - 测试：新增“销毁已挂载池成功”和“成员挂载在其他路径仍拒绝”两个 Helper 集成测试，全部通过；已部署 Helper。
+
+
+---
+
+## 16. 安全审查报告整改（2026-12-19）
+
+已修复：
+
+1. **二次认证任意 PAM 用户爆破**：Core `/auth/reauth` 忽略请求体 `admin_user`，强制使用当前会话用户名；Helper `verify_password` 未找到身份映射直接 fail-closed（不再拿任意字符串调 PAM），限流键统一 trim 归一化；Core 登录/FTP/WebDAV 对不存在用户也触发占位 PAM 校验以降低枚举时序差异。
+2. **首次初始化抢注**：Helper 启动生成 root `0600` `/var/lib/ovonas/setup-token`，新增 `setup_token_verify` RPC（常量时间比较），`POST /setup/admin` 必须携带有效令牌（缺失/错误 `auth.setup_token_invalid`）；SetupPage 增加令牌输入；首次安装 UID/GID 留空自动分配。
+3. **挂载点/池根符号链接**：新增 Helper `paths` 模块，从 `/` 逐级 `openat(O_NOFOLLOW|O_DIRECTORY)` 打开/创建目录；`open_root` 使用该实现；`fchown/fchmod` 改为 dirfd 上操作，杜绝 symlink 跟随到 `/etc`。
+4. **NFS**：必须显式客户端列表，拒绝 `*` 通配符；NFS 共享若设置 allowed_users/groups 直接拒绝（AUTH_SYS 不能按用户组过滤）；核心与 Helper 双侧校验。
+5. **回收站元数据**：`O_NONBLOCK|O_NOFOLLOW` 打开，`fstat` 仅普通文件，8 KiB 上限；`trash_restore` 先进入目标身份再读取元数据。
+6. **附加组权限**：Helper `CredentialGuard` 只使用 NSS `getgrouplist` 计算出的宿主附加组，不再合并 Core 传入的 ovoNAS 组 GID。
+7. **WebDAV/FTP 明文边界**：默认绑定改为 `127.0.0.1`；配置示例同步；TLS/非回环仍需部署时显式开启证书（残余：未强制拒绝显式非回环明文配置）。
+8. **SMB 空授权**：Helper 对空 valid users 且未允许 guest 的共享输出 `valid users = __ovonas_no_access__` / `invalid users = *`，允许 guest 时 `guest only = yes`；前端对空授权且未勾选 guest 的 SMB 共享阻止提交。
+9. **PAM 栈**：`deploy/pam.d/ovonas` 改为显式最小 `auth required pam_unix.so` / `account required pam_unix.so`，不再 `@include common-auth`，避免联动宿主 faillock/MFA/SSO。
+10. **分区破坏目标**：`ensure_destructive_target` 对分区目标补查父盘只读/holders、同盘整盘/其他分区挂载及其他分区 holders；整盘与分区均先按挂载源解析，无法解析的块设备挂载源 fail-closed。
+11. **空设备列表 UUID 校验**：空 devices 直接拒绝；要求每个所选设备都存在且 UUID 匹配。
+12. **文件任务权限**：`create_file_task` 同时要求 `FileRead` + `FileWrite`；runner 核对 `task.owner == payload.user_id`。
+13. **任务载荷泄漏**：`/tasks` 列表非管理员按 owner 过滤；`/tasks/{id}` 与 `/tasks/{id}/events` 非管理员仅可访问自己的任务。
+14. **文件会话**：分块/关闭/abort 参数新增 `user_id` 并核对会话所有者；按用户 16 会话上限 + 全局 64；会话表值改为 `Arc<Mutex<...>>`，I/O（write/read/fsync/rename）不再持全局表锁。
+15. **设置本地回退**：新增 `web.allow_local_settings_fallback`（默认 false，仅测试/开发显式开启），生产 Helper 不可用时不再本地写 config。
+16. **用户接管**：`linux_user_ensure` 拒绝已有同名 Linux 用户及已有 GID，禁止通过创建 ovoNAS 用户接管宿主账号/复用已有组。
+17. **安装/前端**：`install.sh` 安装 Web 前拒绝符号链接并清理旧目录；Samba include 检测只匹配非注释行；`--dry-run` 不再修改 smb.conf。Web 增加 CSP/nosniff/X-Frame-Options/Referrer-Policy/Permissions-Policy，主题脚本外置；Store 外链仅允许 http/https；WebDAV 属性 SQL LIKE 转义 `%`/`_`/`\`；CLI 会话文件 `O_NOFOLLOW` 读取与原子替换；Helper identity.map 临时文件创建即 0600。
+
+残余（后续建议）：Core 管理面内置 TLS/反代强制策略；审计 JSONL 独立只追加通道；票据消费表持久化跨 Helper 重启；`tools/dev-ui.sh` 临时目录与弱口令；批量永久删除原子性。
+
+验证：`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、前端 typecheck/build 全部通过；KVM 部署后验证普通登录/二次认证、忽略 `admin_user=root` 提权尝试并返回 401、CSP/安全响应头生效、setup token 文件 root 0600 创建、共享配置正常重载。

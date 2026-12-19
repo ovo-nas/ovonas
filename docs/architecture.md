@@ -30,7 +30,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 55 个白名单 RPC            │
+                                               │ - 56 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
                                                │ - SMB/NFS 配置重载           │
@@ -92,8 +92,8 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 
 ### 4.3 认证与一次票据
 
-- 登录：Core 查找 ovoNAS 用户名 → Helper `user_authenticate` 解析映射的宿主机 Linux 用户名 → PAM 校验密码；失败按用户限流；会话 Cookie `HttpOnly Secure SameSite=Lax`；CSRF token 只存内存。
-- 二次认证：前端 `POST /auth/reauth` 只提交密码，Core 转发 `VerifyPassword`；Helper 解析当前 ovoNAS 用户名对应的 Linux 账号并用 PAM service `ovonas` 校验，通过后签发 HMAC 票据。
+- 登录：Core 查找 ovoNAS 用户名 → Helper `user_authenticate` 解析映射的宿主机 Linux 用户名 → PAM 校验密码；不存在/未映射用户也执行占位 PAM 校验以降低时序枚举；失败按用户限流；会话 Cookie `HttpOnly Secure SameSite=Lax`；CSRF token 只存内存。
+- 二次认证：前端 `POST /auth/reauth` 只提交密码；Core 始终使用当前会话用户名（忽略请求体 `admin_user`）转发 `VerifyPassword`；Helper 只对已映射到宿主 Linux 账号的 Core 用户做 PAM `ovonas` 校验（未映射 fail-closed），限流键使用归一化用户名。
 - 统一 Linux 密码：Web/API 登录、WebDAV、FTP 与二次认证共享同一个映射 Linux 账号密码（PAM）；创建用户和修改密码通过 Helper `user_set_password` 执行 `chpasswd` 更新该 Linux 账号，并继续同步 Samba 密码；Core 用户表不保存密码哈希（迁移 0009 删除 `password_hash`）。
 - 票据内容：`op + target + operation_digest + nonce + expires_at`，TTL≈120s；摘要由规范化 JSON + SHA-256 计算（`operation_digest`）。
 - 票据消费：Core 调用 Helper；Helper `verify_and_consume` 原子校验并消费；到期/重放/目标不符均拒绝并审计。
@@ -101,6 +101,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 - 角色矩阵：Administrator / Operator / User / ReadOnly；`StorageDestructive` 仅 Administrator；`ConfigEdit` 仅 Administrator；Operator 可挂载/共享/应用管理（scoped 用户管理）。
 - 用户管理：`PATCH /users/{id}` 支持修改用户名、显示名、密码、角色、禁用状态与宿主机 UID/GID；用户名/UID/GID 变更属于身份映射变更，必须携带 `user.update` 票据，并通过 `linux_user_sync` 同步 Linux 账号（改名、UID/GID），再同步 Helper 身份映射；密码通过 Helper `chpasswd` 同步修改 Linux 账号；任一同步失败回滚用户记录/宿主改动。密码/角色/禁用/用户名变更会吊销该用户现有会话。Core 用户表不保存密码哈希。
 - Linux 用户生命周期：`GET /users/next-host-ids` 通过 Helper `linux_user_next_ids` 查询宿主机与数据库都空闲的下一个 UID/GID（两者相同，≥10000），前端创建弹窗自动填入只读展示，重新认证票据绑定该 UID/GID；`POST /users` / 首次安装先 `linux_user_ensure` 创建同名 Linux 用户和主组（UID/GID 被其他账号占用则冲突；同名同 UID/GID 复用），再写身份映射与密码；`DELETE /users/{id}` 票据校验和删除预检通过后先 `linux_user_delete` 删除 Linux 用户及私有主组（保留文件），再删除数据库记录；首次安装未指定 UID/GID 自动从 ≥10000 分配。共享 ACL 的 ovoNAS 用户组仍为逻辑组，未同步到 Linux 附加组。
+- 首次安装令牌：`POST /setup/admin` 在 users 表为空时仍必须携带 Helper 校验的 root `0600` `/var/lib/ovonas/setup-token`；缺少/错误返回 `auth.setup_token_invalid`，防止未初始化实例被匿名抢注。
 - 超级管理员：`setup/admin` 创建的首个管理员标记 `is_super_admin=1`（迁移 0008 为已有安装提升最早启用的管理员，部分唯一索引保证最多一个）。`users::update` 禁止降级或禁用，`users::delete` 禁止删除，返回 `user.super_admin_protected`；仍可修改昵称、密码、用户名等资料。
 
 ### 4.4 任务状态机
@@ -129,13 +130,13 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（55 个）
+### 5.2 RPC 白名单（56 个）
 
 | 类别 | 方法 |
 |---|---|
 | 基础 | `ping`、`get_system_info`、`get_system_metrics`、`get_network_info`、`get_service_status`、`check_dependencies` |
 | 认证/票据 | `verify_password`、`consume_ticket` |
-| 身份/认证 | `identity_put`、`identity_remove`、`identity_list`、`user_authenticate`、`user_set_password`、`linux_user_ensure`、`linux_user_sync`、`linux_user_delete`、`linux_user_next_ids` |
+| 身份/认证 | `identity_put`、`identity_remove`、`identity_list`、`user_authenticate`、`user_set_password`、`linux_user_ensure`、`linux_user_sync`、`linux_user_delete`、`linux_user_next_ids`、`setup_token_verify` |
 | 共享/配置 | `smb_apply`、`nfs_apply`、`smb_set_password`、`config_patch` |
 | 运行时 | `get_runtime_status`、`runtime_list_containers` |
 | 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_auto_mount`、`storage_scrub`、`storage_btrfs_device_add`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |

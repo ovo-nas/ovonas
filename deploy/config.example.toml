@@ -122,9 +122,9 @@ allow_unstable_device_paths = false
 [shares]
 # 内置 WebDAV / FTP 服务；监听地址是独立端口，不占用 Core 的 /api/v1。
 webdav_enabled = false
-webdav_bind = "0.0.0.0:8080"
+webdav_bind = "127.0.0.1:8080"
 ftp_enabled = false
-ftp_bind = "0.0.0.0:2121"
+ftp_bind = "127.0.0.1:2121"
 
 # SMB 由宿主机 Samba 提供：Core 生成 include 片段，Helper 写文件并
 # `smbcontrol smbd reload-config`。需要宿主机已安装 Samba，并在主
