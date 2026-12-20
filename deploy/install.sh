@@ -13,7 +13,7 @@
 #
 # 不做这些事：
 #   - 不安装任何依赖包（apt/dnf/pacman 一律不调用）；
-#   - 不自动安装 Docker；
+#   - 不自动安装 Podman/uidmap；
 #   - 不生成证书、不初始化数据库（由 Core 首次启动与初始化向导负责）。
 #
 # 用法：
@@ -206,10 +206,12 @@ ensure_directories() {
 /var/lib/ovonas/database|0700|nas|nas
 /var/lib/ovonas/apps|0750|root|nas
 /var/lib/ovonas/catalog|0750|root|nas
+/var/lib/ovonas-runtime|0755|root|root
 /var/lib/ovonas/backups|0700|nas|nas
 /var/lib/ovonas/tasks|0750|nas|nas
 /var/log/ovonas|0750|root|nas
 /run/ovonas|0750|root|nas
+/run/ovonas-runtime|0755|root|root
 /srv/ovonas-data|0755|root|nas
 EOF
 
@@ -456,7 +458,8 @@ ${written}
   4. 浏览器访问 https://<主机名>:8443（TLS/本地 CA 在 P5 实现；
      当前可用 curl -k 或开发模式 npm run dev 验证）。
 
-注意：本脚本不安装任何依赖包，也不安装 Docker。
+注意：本脚本不安装任何依赖包，也不安装 Podman/uidmap。容器管理需要宿主机另行安装
+podman、uidmap、crun 与 podman-compose；Helper 会以映射的 Linux 用户身份运行 rootless Podman。
 EOF
 }
 

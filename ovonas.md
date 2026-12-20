@@ -1,6 +1,8 @@
 # ovoNAS — Project Specification
 
 > 架构骨架审查与待决清单见 `docs/架构骨架审查.md`。
+>
+> **运行时更新（2026-12-20）**：容器运行时已全面转向**用户态（rootless）Podman**，不再依赖 Docker Engine/Daemon；每个 ovoNAS 用户映射到自己的 Linux 账号运行用户态容器，容器/镜像管理票据化。详见 ADR-0022、`README.md` 与 `docs/architecture.md`。下文涉及 Docker 的历史描述按此更新解释。
 
 **项目定位：** Community-driven Open Source Linux NAS Management Suite
 
@@ -83,7 +85,7 @@ Root Helper 应使用 Unix Socket 权限和 `SO_PEERCRED` 等机制验证连接�
 - 存储池创建与删除。
 - 磁盘清空。
 - 文件系统检查。
-- Docker 安装。
+- 容器运行时/用户态 Podman 相关任务（不自动安装宿主机软件包）。
 - 系统服务配置。
 - 扩展应用部署和更新。
 
@@ -411,15 +413,16 @@ ovoNAS 负责：
 
 ## 7.2 Runtime Provider
 
-采用运行时抽象：
+运行时采用固定边界（2026-12-20 更新，ADR-0022）：
 
-- Docker + Compose：第一阶段官方首选。
-- Podman + Quadlet：未来考虑。
-- 其他运行时：根据实际兼容性扩展。
+- **用户态（rootless）Podman**：唯一内置容器运行时；每个 ovoNAS 用户映射到自己的宿主机 Linux 账号，Helper 通过 `setpriv --init-groups` 以该用户执行固定模板的 Podman 命令。
+- **无守护进程/Docker Socket**：不依赖 Docker Engine/Daemon，不使用 rootful Podman；按 UID 隔离存储与运行时目录，Helper 自动补齐 `/etc/subuid`、`/etc/subgid` 范围。
+- **Compose 兼容格式**：Catalog 继续使用 OCI/Compose 格式；安全子集部署器待补（应用商店安装接口当前明确返回未开放）。
+- 其他运行时：后续通过独立 Provider 评估，不在核心引入 Docker 依赖。
 
 ovoNAS Core 不依赖容器运行时。
 
-没有 Docker 时：
+没有 Podman 时：
 
 - 存储功能正常。
 - 用户管理正常。
@@ -428,29 +431,17 @@ ovoNAS Core 不依赖容器运行时。
 - Web/API 正常。
 - 扩展应用功能不可用，并提示缺少运行时。
 
-## 7.3 Docker 管理
+## 7.3 Podman 用户态容器管理（2026-12-20 更新）
 
-安装逻辑：
-
-- 安装脚本检测现有 Docker。
-- 已安装则使用现有环境。
-- 不覆盖现有配置。
-- 不擅自重建或重启已有容器。
-- 未安装则跳过。
-- 初始化时询问是否安装。
-- 设置页面提供安装入口。
-
-Docker Engine 与 Compose Plugin 独立检测。
-
-Docker 安装通过 Task Manager 异步执行。
-
-卸载 Docker 默认只移除运行环境，不删除容器、镜像、卷和数据。
-
-数据清理必须单独确认。
-
-不把 Core 用户加入 docker 组，不直接向普通用户开放 Docker Socket。
-
-Docker Socket 具有近似 root 的权限，必须严格控制访问。
+- 每个 ovoNAS 用户映射到宿主机 Linux 账号；容器运行时以该用户的 rootless Podman 执行（Helper 使用 `setpriv --init-groups` 切换身份，存储/`XDG_RUNTIME_DIR` 按 UID 隔离）。
+- 依赖：`podman`、`uidmap`、`crun`，可选 `podman-compose`；`setpriv`（util-linux）用于切换用户。安装脚本不自动安装任何包，依赖检查给出各发行版安装提示。
+- 状态探测：`podman version`、`podman info`（必须 rootless=`true`）、`podman ps -a --format json`、`podman images --format json`、`podman logs --tail 200 <id>`；无守护进程 socket。
+- 管理操作：启动/停止/重启/删除容器、删除镜像；只允许固定 Podman 模板，不接受任意参数，不提供 exec/`--privileged`。
+- 安全约束：变更操作必须绑定动作与对象 ID 的 `OperationKind` 票据（`container.start/stop/restart/remove`、`image.remove`）；容器只有带 `ovonas.managed=true` 标签才允许变更，并校验当前状态；外部容器只读展示。
+- 每个用户第一次访问时由 root Helper 自动分配并原子写入 `/etc/subuid`、`/etc/subgid` 的 65536 从属 ID 区间（保留已有条目、检测重叠、拒绝符号链接）。
+- 删除 ovoNAS 用户前 Helper 清理该用户的用户态容器并删除该 UID 的运行时状态，避免 UID 复用继承旧容器。
+- Helper systemd 需允许 setuid `newuidmap/newgidmap`（`NoNewPrivileges=no`）及 `seccomp sethostname setdomainname` 系统调用；不再把 Core 用户加入 docker 组，也不向任何进程开放 Docker/Podman socket。
+- 应用商店 Compose 自动部署/更新/卸载仍为后续里程碑；当前接口明确返回 `app.install_unsupported`。
 
 ## 7.4 应用安全
 
@@ -473,7 +464,7 @@ Docker Socket 具有近似 root 的权限，必须严格控制访问。
 - cap_add。
 - security_opt。
 - 设备映射。
-- Docker Socket 映射。
+- Docker/Podman Socket 映射（`docker.sock` / `podman.sock`）。
 - 宿主机目录挂载。
 - 关闭隔离的配置。
 
@@ -688,8 +679,9 @@ ovoNAS 不接管宿主机包管理器。
 | SMART   | smartmontools    |
 | SMB     | Samba            |
 | NFS     | NFS Server Tools |
-| Docker  | Docker Engine    |
-| Compose | Compose Plugin   |
+| Podman  | Podman + crun + uidmap |
+| Compose（可选） | podman-compose |
+| 用户态切换 | util-linux (`setpriv`) |
 
 依赖缺失不应导致整个 Core 无法启动，只禁用相关功能。
 
@@ -802,8 +794,8 @@ DHCP IP 变化不应该导致 CA 变化。
 - 系统运行时间。
 - 系统负载。
 - 服务运行状态。
-- Docker 运行状态。
-- 应用运行状态。
+- Podman 用户态运行状态。
+- 容器/应用运行状态。
 
 监控功能应尽量使用 Linux 原生信息接口。
 
@@ -825,7 +817,7 @@ DHCP IP 变化不应该导致 CA 变化。
 
 不自动安装所有可选依赖。
 
-不自动安装 Docker。
+不自动安装 Podman/uidmap/crun。
 
 初始化向导负责：
 
@@ -835,7 +827,7 @@ DHCP IP 变化不应该导致 CA 变化。
 4. 设置网络访问方式。
 5. 初始化 HTTPS。
 6. 检查存储设备。
-7. 检查可选 Docker 运行时。
+7. 检查可选 Podman 用户态运行时。
 8. 展示系统状态。
 
 ---
@@ -1019,10 +1011,11 @@ Core 与 Root Helper 之间使用共享 RPC 协议定义，避免两边接口不
 
 ## P4：应用生态
 
-- [x] Docker 检测（runtime 状态 + 容器列表；安装待补）。
-- [ ] Docker 安装管理。
-- [x] Compose 检测（compose version 探测）。
-- [x] Runtime Provider（只读 Docker 适配）。
+- [x] Podman 用户态状态探测（版本/rootless/存储路径）。
+- [x] 容器管理（列表/日志/启停重启删除，托管标签 + 票据）。
+- [x] 镜像管理（列表/删除，票据）。
+- [x] podman-compose 检测（`--version` 探测；部署待补）。
+- [ ] Podman 自动安装管理（保持由宿主机包管理器完成）。
 - [x] Catalog Resolver（本地目录 v1）。
 - [ ] Git-based Compose Catalog。
 - [ ] 应用安装（Compose 执行器待补）。
@@ -1054,10 +1047,10 @@ Core 与 Root Helper 之间使用共享 RPC 协议定义，避免两边接口不
 - 自动数据迁移。
 - 自动存储重组。
 - 原生第三方应用管理器。
-- 强制 Docker 依赖。
+- 强制容器运行时依赖（无 Podman 时仅影响容器功能）。
 - 自动接管宿主机包管理器。
 - 自动执行 Linux 系统更新。
-- Podman 完整支持。
+- rootful Docker/Podman 兼容层与容器编排高级特性（Compose 安全子集部署后续补充）。
 - 移动端和桌面端专用客户端。
 
 ---
@@ -1140,7 +1133,7 @@ ovoNAS 不应该成为一个替用户做所有决定的黑箱。
 
 ---
 
-## 附：Demo 基线实现注记（2026-12-18）
+## 附：Demo 基线实现注记（2026-12-20）
 
 本规格描述产品边界与目标；当前代码为可运行 Demo，已实现：首次安装引导、认证/RBAC、存储池 ext4/Btrfs 全生命周期、设备探测/擦除/整盘写零、成员盘离线自动卸载与告警、文件管理与回收站、跨池后台复制/移动、SMB/NFS/WebDAV(PROPPATCH+TLS)/FTP(S)、任务状态机与 SSE、审计筛选分页清空、设置子页（关于/日志/用户/存储）。
 
@@ -1150,7 +1143,7 @@ ovoNAS 不应该成为一个替用户做所有决定的黑箱。
 - 普通删除进入回收站无需重新认证；永久删除/清空回收站/批量永久删除需要 `file.purge` 票据；剪切/移动源清理不进回收站。
 - Samba 密码已由 Helper 通过 `smbpasswd` 同步。
 - WebDAV PROPPATCH 已持久化；FTP/WebDAV TLS 已支持。
-- 应用部署/更新/卸载、Docker 自动安装与日志后台归档暂时未启用，相关接口返回明确错误码；详见根 `README.md` 的「已知边界」。
+- 已全面切换为用户态 Podman：当前登录用户映射的 rootless 命名空间内可看容器/镜像、日志、启停重启删除容器、删除镜像，所有变更需票据且只托管 `ovonas.managed=true` 容器；应用商店 Compose 自动部署/更新/卸载、Podman 自动安装、日志后台归档仍未启用，详见根 `README.md` 的「已知边界」。
 
 
 ### 在线扩容补充（2026-12-18）

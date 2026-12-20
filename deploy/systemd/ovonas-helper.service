@@ -23,7 +23,11 @@ Group=root
 # 沙箱：默认「宽松模式」——允许 helper 在任意挂载点工作（§2.1 / ADR-0010）。
 # 因此显式关闭 ProtectSystem / ProtectHome，其余限制保持开启。
 # ---------------------------------------------------------------------------
-NoNewPrivileges=yes
+# 用户态 Podman 需要以映射用户身份运行，并由 podman 调用 setuid 的
+# newuidmap/newgidmap 写入 user namespace 的 uid_map/gid_map；NoNewPrivileges=yes
+# 会让该 setuid 助手失效（报 "write to uid_map failed: Operation not permitted"）。
+# Helper 本身已是 root，这项标志不能提供额外特权提升防护，只会破坏 rootless Podman。
+NoNewPrivileges=no
 # 注意：不能设置 PrivateTmp=yes —— systemd 会因此创建私有 mount namespace，
 # Helper 执行的 mount 只在该命名空间可见，宿主机、Core、SMB/NFS 都看不到池。
 # Helper 的职责要求它共享宿主机的挂载命名空间。
@@ -47,8 +51,10 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 # helper 需要 exec 外部工具（mkfs、mount、btrfs 等），不能禁止可写可执行内存。
 MemoryDenyWriteExecute=no
 # @system-service 覆盖常规服务调用；mount/umount2 属于 @mount，必须显式追加，
-# 否则存储管理会被 seccomp 直接拒绝。
-SystemCallFilter=@system-service @mount
+# 否则存储管理会被 seccomp 直接拒绝。用户态容器在新的 UTS 命名空间内调用
+# sethostname/setdomainname，systemd 仅在 @privileged 中放行它们，这里显式追加，
+# 否则 crun 会报 "sethostname: Operation not permitted"。
+SystemCallFilter=@system-service @mount seccomp sethostname setdomainname
 SystemCallArchitectures=native
 SystemCallErrorNumber=EPERM
 

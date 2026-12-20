@@ -30,7 +30,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 56 个白名单 RPC            │
+                                               │ - 60 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
                                                │ - SMB/NFS 配置重载           │
@@ -87,7 +87,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 | 共享 | `/shares`、`/shares/{id}` |
 | 任务 | `GET /tasks`、`/tasks/{id}`、`/tasks/{id}/events`（SSE）、`POST /tasks/{id}/cancel` |
 | 审计 | `GET /audit`、`/audit/events`（limit/offset/outcome/module，返回 total）、`POST /audit/clear` |
-| 应用/运行时 | `/apps`、`/apps/{id}`、`/apps/{id}/install`（返回未开放）、`/runtime`、`/runtime/containers`、`/runtime/install`（返回未支持） |
+| 应用/运行时 | `/apps`、`/apps/{id}`、`/apps/{id}/install`（返回未开放）；`/runtime`（当前用户的 rootless Podman）、`/runtime/containers`、`/runtime/containers/{id}/logs`、`/runtime/containers/{id}/{start,stop,restart,remove}`、`/runtime/images`、`/runtime/images/{id}/remove`、`/runtime/install`（返回未支持） |
 | 设置 | `/settings` |
 
 ### 4.3 认证与一次票据
@@ -132,7 +132,7 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（56 个）
+### 5.2 RPC 白名单（60 个）
 
 | 类别 | 方法 |
 |---|---|
@@ -140,7 +140,7 @@ queued ──▶ running ──▶ succeeded
 | 认证/票据 | `verify_password`、`consume_ticket` |
 | 身份/认证 | `identity_put`、`identity_remove`、`identity_list`、`user_authenticate`、`user_set_password`、`linux_user_ensure`、`linux_user_sync`、`linux_user_delete`、`linux_user_next_ids`、`setup_token_verify` |
 | 共享/配置 | `smb_apply`、`nfs_apply`、`smb_set_password`、`config_patch` |
-| 运行时 | `get_runtime_status`、`runtime_list_containers` |
+| 运行时 | `get_runtime_status`、`runtime_list_containers`、`runtime_container_logs`、`runtime_container_action`、`runtime_list_images`、`runtime_image_remove` |
 | 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_auto_mount`、`storage_scrub`、`storage_btrfs_device_add`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |
 | 文件 | `file_list`、`file_stat`、`file_mkdir`、`file_delete`、`file_trash`、`file_trash_list`、`file_trash_restore`、`file_trash_purge`、`file_trash_empty`、`file_purge`、`file_purge_batch`、`file_move_cleanup`、`file_rename` |
 | 文件会话 | `file_write_open/chunk/close/abort`、`file_read_open/chunk/close` |
@@ -155,11 +155,20 @@ queued ──▶ running ──▶ succeeded
 - 永久删除/清空回收站/批量删除必须 `file.purge` 票据；普通删除无票据直接回收站；`file_trash_restore` 不覆盖已有目标；恢复后删除元数据。
 - 文件移动清理使用专用 `file_move_cleanup`（直接移除源、不进回收站）；仅供 Core 任务执行器调用。
 
+### 5.5 用户态 Podman 容器管理
+
+- **运行身份**：Core 把当前登录用户 `user_id` 传给 Helper；Helper 从 `identity.map` 解析宿主机 UID/GID/NSS 用户名，以 `CommandContext` + 固定路径 `/usr/bin/setpriv --reuid/--regid/--init-groups` 切换身份后执行 Podman，**不以 root 运行容器**，也不需要容器守护进程/socket。
+- **目录与从属 ID**：`runtime::RuntimeSettings` 使用 `[runtime]` 配置：状态根 `/var/lib/ovonas-runtime/<uid>`（0700，映射用户所有，`XDG_DATA_HOME` 保存 rootless 镜像/容器）、运行时根 `/run/ovonas-runtime/<uid>`（0700，`XDG_RUNTIME_DIR`）。root Helper 首次访问时在 `/etc/subuid`、`/etc/subgid` 为用户确保 65536 从属 ID 区间（已有条目保留、检测重叠、原子写入、拒绝符号链接）。
+- **探测与解析**：`podman version --format`、`podman info --format '{{.Host.Security.Rootless}}'`、`podman ps -a --format json`、`podman images --format json`、`podman logs --tail 200 <id>`；兼容 Podman 4.x 与 6.x 输出；`runtime=podman`、`mode=rootless`、不暴露 socket。缺 Podman 或非 rootless 时状态页给出明确提示。
+- **变更票据**：`container.start/stop/restart/remove` 与 `image.remove` 是 `OperationKind`；前端用 `{ action, container_id }` 或 `{ action, image_id }` 计划计算 `operation_digest`；Core 从 `X-Ovonas-Ticket` 读取 token 并在 RPC 中附带绑定目标/摘要；Helper 先枚举当前用户态对象，确认容器为 `ovonas.managed=true`、状态与动作匹配、票据 op/target/digest 一致，再消费票据执行固定 Podman 模板，并写 Helper 审计。变更 RPC 的 Core 超时 75s 以覆盖 10s 优雅停止时间。
+- **镜像**：`GET /runtime/images` 列出当前用户态镜像（ID、标签、大小、创建时间）；`POST /runtime/images/{id}/remove` 需要 `image.remove` 票据；被容器使用的镜像由 Podman 拒绝删除。
+- **清理与边界**：删除 Linux 用户前 Helper 枚举并用 `podman rm --force` 清理该用户托管/全部用户态容器并删除该 UID 的状态目录，避免 UID 复用继承旧容器；不做 exec、任意 Podman 参数或 `--privileged`。应用商店 Compose 部署仍未启用（返回 `app.install_unsupported`）。
+
 ### 5.4 存储安全模型
 
 - 设备标识只接受 `/dev/disk/by-id/...` / `by-partuuid` / `by-uuid` 稳定路径；`/dev/sdX` 只能展示不能作为授权目标。
 - 系统盘保护：根、`/boot`、`/efi`、swap、内核 `root=`、`fstab`、LVM/LUKS/DM 依赖链独立判定；软/硬锁。
-- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`chpasswd`（无参数，stdin 传入，密码零化）、`useradd`/`usermod`/`userdel`/`groupadd`/`groupmod`/`groupdel`（严格固定模板，拒绝 `-r`/shell/任意参数）、`exportfs`、`docker`（只读）、`sfdisk`、内部 `ovonas-zerofill`。
+- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`chpasswd`（无参数，stdin 传入，密码零化）、`useradd`/`usermod`/`userdel`/`groupadd`/`groupmod`/`groupdel`（严格固定模板，拒绝 `-r`/shell/任意参数）、`exportfs`、`podman`（仅固定版本/rootless 探针/镜像/日志/启停重启删除/rmi 模板）、`podman-compose`（仅 `--version`）、`sfdisk`、内部 `ovonas-zerofill`。
 - Btrfs 多设备 UUID 解析：同时扫描 `/dev/disk/by-uuid` 与 `/sys/fs/btrfs/<uuid>/devices/<kernel>`，保证任意成员作为挂载源都能匹配。
 - 池根目录属主：创建/导入成功后按任务发起者宿主 UID/GID 设置挂载点属主（0750）。
 - 销毁/删除：销毁任务成功后在任务执行器中删除池记录并清理关联告警；`DELETE /storage/pools/{id}` 仍保留为仅删记录接口。
@@ -193,33 +202,34 @@ queued ──▶ running ──▶ succeeded
 ## 8. 前端结构
 
 - 技术栈：React 19 + TypeScript + Vite 7 + TanStack Query 5，无 UI 组件库。
-- 路由：hash 路由，`#/dashboard`、`#/files`、`#/recycle`、`#/shares`、`#/docker`、`#/store`、`#/settings/{about,logs,users,storage}`、`#/settings/storage/{poolId,new}`；旧 `#/storage`、`#/users` 兼容解析到设置子页。
+- 路由：hash 路由，`#/dashboard`、`#/files`、`#/recycle`、`#/shares`、`#/containers`（旧 `#/docker` 兼容）、`#/store`、`#/settings/{about,logs,users,storage}`、`#/settings/storage/{poolId,new}`；旧 `#/storage`、`#/users` 兼容解析到设置子页。
 - 设计语言：全宽内容工作区（`content--wide`）、左侧内部位置/分类栏、卡片分区、紧凑表格、无渐变/无重阴影；深色模式跟随系统并可手动切换。
 - 全局 Provider：`ReauthProvider`（二次认证弹窗/票据）、`UndoProvider`（右下角撤销栈、2 秒读条自动隐藏）、`TaskTipsProvider`（右下角任务提示，刷新后从 Core 恢复未完成任务）。
 - 主要组件：`Select`（自定义下拉）、`ContextMenu`（右键菜单）、`TaskProgress`（完整/紧凑）、`Notice`（右下角操作提示）、`FileWorkspace`（位置栏 + 固定文件夹 + 内容区）。
 - 文件页交互：统一根视图、固定文件夹（拖入固定/上下排序/取消）、框选、Ctrl/Shift 多选、快捷键、拖拽移动（行 → 目录/固定项）、右键菜单、重命名弹窗、后台任务进度。
 - 存储详情页：Btrfs 已挂载池显示「在线扩容」；弹窗只列出空闲整盘，提交后经重新认证与票据启动任务并在右下角显示进度。
+- 容器管理页：显示 Podman 用户态状态/映射用户/存储路径；容器表支持日志抽屉与启动/停止/重启/删除（带二次认证），镜像表支持删除；外部容器只读展示。
 - 设置页：`SettingsShell` 内部分类；关于（系统信息/服务/依赖）、日志（筛选/分页/清空/归档设置弹窗）、用户、存储；子页嵌入时隐藏重复 PageHeader。
 
 ## 9. 部署
 
 - `deploy/install.sh`：幂等安装；创建 `nas` 用户、目录、units、tmpfiles、PAM service、二进制与 Web；生成 `/etc/ovonas/config.toml`。
 - Core unit：`User=nas`，无 capabilities，`ProtectSystem=strict`，`PrivateTmp=yes`，只读大部分文件系统，`ReadWritePaths=/var/lib/ovonas /var/log/ovonas /run/ovonas`。
-- Helper unit：root，共享宿主机挂载命名空间；`NoNewPrivileges=yes`、`PrivateTmp=no`、`ProtectSystem=no`、`ProtectKernelTunables=no`、`ProtectControlGroups=no`；`RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK`；`SystemCallFilter=@system-service @mount`；`MemoryDenyWriteExecute=no`。
+- Helper unit：root，共享宿主机挂载命名空间；`PrivateTmp=no`、`ProtectSystem=no`、`ProtectKernelTunables=no`、`ProtectControlGroups=no`；`RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK`；`SystemCallFilter=@system-service @mount seccomp sethostname setdomainname`；`MemoryDenyWriteExecute=no`。`NoNewPrivileges=no` 是用户态 Podman 调用 setuid `newuidmap/newgidmap` 的必要条件（Helper 本身已是 root）。
 - 严格池根：由 Helper `policy::ensure_mount` 强制 `pool_root`，不要用 `ProtectSystem=strict` / `ReadWritePaths` 给 Helper 做挂载沙箱（会导致私有 mount namespace）。
 - PAM：专用 `/etc/pam.d/ovonas`；无 PAM 时 Helper fail-closed。
 - 数据库首次启动自动迁移；升级前自动备份。
 
 ## 10. 当前已实现边界与后续
 
-已实现且动态验证：设置引导、认证/RBAC、存储池全流程（含 Btrfs 多盘、删除合并、离线自动卸载告警）、文件管理全套交互与回收站、后台任务、SMB/NFS/WebDAV/FTP(S)、审计日志浏览器/清空、设置拆分子页、依赖只读探测、运行时只读探测。
+已实现且动态验证：设置引导、认证/RBAC、存储池全流程（含 Btrfs 多盘、删除合并、离线自动卸载告警）、文件管理全套交互与回收站、后台任务、SMB/NFS/WebDAV/FTP(S)、审计日志浏览器/清空、设置拆分子页、依赖只读探测、用户态 Podman 运行时探测、当前用户容器/镜像管理（启停重启删除/日志/镜像删除）及票据链。
 
 尚未实现/已知限制：
 
-- 应用商店安装/更新/卸载接口返回未支持；Docker 自动安装入口已移除；无容器编排控制。
+- 应用商店安装/更新/卸载接口返回未支持（Compose 自动部署待补）；Podman 不自动安装；容器管理仅覆盖当前登录用户的 rootless 命名空间，不提供 exec 或任意 Podman 参数。
 - 日志归档设置目前仅浏览器本地保存，未执行后台自动归档。
 - WebDAV LOCK 为进程内 FakeLs，不跨进程/重启持久化。
 - Btrfs 设备移除/替换/Balance 未开放；RAID5/6 禁用。
-- Core 管理面 TLS 未内置，生产请用反向代理；WebDAV/FTP 可独立配置 TLS。
+- Core 管理面已内置 HTTPS（`[server.tls]`）；本地 CA/证书轮换仍待补。
 - 网络管理只读；无完整备份/恢复/发布分发 CLI 闭环。
 - `IdentityRemove` 无独立票据（仅影响对应映射，使访问 fail-closed）。

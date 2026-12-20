@@ -161,3 +161,13 @@ dist_dir = "/usr/lib/ovonas/web"
 # 开发模式下允许的跨域来源（例如 ["http://127.0.0.1:5173"]）。
 # 生产环境应留空并同源部署；使用 Vite dev server 时走代理，无需配置此项。
 dev_origins = []
+
+
+[runtime]
+# 用户态（rootless）Podman：每个 ovoNAS 用户按 UID 隔离存储与 XDG_RUNTIME_DIR。
+# 目录由 Helper 按需创建并归属映射的 Linux 用户；根目录由 tmpfiles 安装为 root:root 0755。
+state_dir = "/var/lib/ovonas-runtime"
+run_dir = "/run/ovonas-runtime"
+# 缺失时由 root Helper 自动追加 65536 个从属 ID（不覆盖已有条目）。
+subuid_file = "/etc/subuid"
+subgid_file = "/etc/subgid"

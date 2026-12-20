@@ -51,7 +51,8 @@ ADR 是"为什么当时这么定"的唯一权威来源。
 | [0018](0018-multi-repo-topology.md) | 多仓库布局（超项目 + 子仓库） | accepted | 2026-12-09 |
 | [0019](0019-file-api.md) | 文件 API 的分块传输与会话 | accepted | 2026-12-11 |
 | [0020](0020-share-protocols.md) | 文件共享协议（SMB/WebDAV/FTP） | accepted | 2026-12-12 |
-| [0021](0021-app-catalog.md) | 应用运行时与本地 Compose Catalog（v1） | accepted | 2026-12-15 |
+| [0021](0021-app-catalog.md) | 应用运行时与本地 Compose Catalog（v1） | superseded（运行时部分由 0022 取代） | 2026-12-15 |
+| [0022](0022-podman-rootless-runtime.md) | 用户态（rootless）Podman 作为唯一内置容器运行时 | accepted | 2026-12-20 |
 
 ## 新写一条 ADR
 

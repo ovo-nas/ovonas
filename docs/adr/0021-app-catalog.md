@@ -1,6 +1,6 @@
 # ADR-0021：应用运行时与本地 Compose Catalog（v1）
 
-- 状态（Status）：accepted
+- 状态（Status）：superseded（运行时探测/控制部分由 ADR-0022 取代；本地 Catalog 与风险预审仍有效）
 - 日期（Date）：2026-12-15
 - 相关：`ovonas.md` §7、§8；ADR-0014、ADR-0015
 

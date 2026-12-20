@@ -90,12 +90,12 @@ Helper（root）：只信 SO_PEERCRED + PAM 校验 + 白名单 + 目标复检
 - Helper 必须以 root 运行，socket 必须 `0600` 且 `SocketUser=nas`；
   `core_uid` 未初始化时保持 fail-closed，不要为了"先跑起来"改成 0。
 - 管理面必须 HTTPS；反向代理只在 `server.trusted_proxies` 中显式列出。
-- 不要给 Core 用户 `nas` 任何 sudo 权限，不要把它加入 `docker` 组。
+- 不要给 Core 用户 `nas` 任何 sudo 权限，也不要使用 rootful Docker/Podman 或让 Core 访问运行时 socket；容器由 Helper 以映射的普通 Linux 用户身份运行 rootless Podman。
 - 启用 `dev-auth` 的构建**只能**用于本地开发与测试，不得对外提供服务。
 - 生产环境应使用独立 crate 提供的 PAM 实现；未启用时高危操作会被拒绝（这是预期行为）。
-- Helper unit 必须共享宿主机 mount namespace：不要设置 `PrivateTmp=yes`、`PrivateMounts=yes`、`ProtectSystem=strict` 或 `ReadWritePaths=`；`RestrictAddressFamilies` 需包含 `AF_NETLINK` 以支持 `smbcontrol`。
-- 管理面当前内置为 HTTP，公网访问必须置于 HTTPS 反向代理后并配置 `[server].trusted_proxies`；WebDAV/FTP 可在 `[server.tls]` 启用证书。
+- Helper unit 必须共享宿主机 mount namespace：不要设置 `PrivateTmp=yes`、`PrivateMounts=yes`、`ProtectSystem=strict` 或 `ReadWritePaths=`；`RestrictAddressFamilies` 需包含 `AF_NETLINK` 以支持 `smbcontrol`。用户态 Podman 需要 `NoNewPrivileges=no`（调用 setuid `newuidmap/newgidmap`）与 `SystemCallFilter` 中的 `seccomp sethostname setdomainname`，不要误删；Helper 本身已是 root，切勿把容器以 root 或 `nas` 身份运行。
+- 管理面已内置 HTTPS（`[server.tls]`）；任何非回环监听（`server.bind` / WebDAV / FTP）在未启用 TLS 时配置校验会拒绝启动。证书/私钥需妥善保护（建议 `0640 root:nas`），公网可再加反向代理并配置 `[server].trusted_proxies`。
 - 定期检查 `/var/log/ovonas/audit.log` 与 Core/Helper 两侧的 `AuditId` 是否对得上。
 - 审计清空（`POST /api/v1/audit/clear`）需要 Administrator + 一次性票据，并在清空后写入一条 `audit.clear`；请将审计日志外送/备份后再执行。
-- 当前 Demo 中应用部署、Docker 自动安装、日志后台归档等接口未开放，不应通过修改前端绕过；成员离线自动卸载是内部 `storage_auto_unmount` RPC，仅允许 lazy umount 并写审计。
+- 当前 Demo 中应用商店 Compose 部署、Podman 自动安装、日志后台归档等接口未开放，不应通过修改前端绕过；成员离线自动卸载是内部 `storage_auto_unmount` RPC，仅允许 lazy umount 并写审计。容器管理只操作当前登录用户映射的 rootless 命名空间，且仅带 `ovonas.managed=true` 的容器可启停/删除，所有变更需一次性票据。
 - 不要将 `dev-auth` / `allow_non_root` 构建部署到任何可被他人访问的环境。

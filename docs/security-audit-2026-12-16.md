@@ -341,3 +341,16 @@
 - 前端/文档：README、架构、部署说明、配置示例同步；CSP 主题脚本外置；Store 外链限定 http/https。
 
 验证：`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、前端 typecheck/build 通过；KVM 重新部署后 HTTPS 登录/二次认证、CSP/安全头、WebDAV/FTPS TLS、审计 append-only、setup token、票据消费状态文件均验证通过。
+
+
+---
+
+## 18. 用户态 Podman 容器管理安全边界（2026-12-20）
+
+- 全面移除 Docker 运行时探测/依赖；Helper 只执行固定模板 `podman`（version/info/ps/images/logs/start/stop/restart/rm/rmi）与 `podman-compose --version`，不提供 exec、任意参数、privileged 或运行时 socket。
+- 每个 ovoNAS 用户以映射的 Linux UID/GID 运行 rootless Podman（`setpriv --init-groups`）；存储与运行时目录按 UID 隔离在 root 所有的根目录下（每用户 0700）；不使用 `nas` 用户运行容器（避免访问 Helper 0600 socket/数据库）。
+- 首次访问时为该用户补齐 `/etc/subuid`、`/etc/subgid` 的 65536 区间：保留已有条目、检测重叠、原子写入、拒绝符号链接；用户态存储目录拒绝符号链接/非目录。
+- 变更操作（容器启停重启删除、镜像删除）接入一次性票据：`OperationKind` 扩展 `container.start/stop/restart/remove`、`image.remove`，摘要绑定动作与完整 64 位对象 ID；Helper 在消费票据前独立枚举当前用户态对象、要求容器 `ovonas.managed=true` 且状态匹配，再消费票据执行。Core 侧动作超时 75 秒覆盖 10 秒优雅停止。
+- 删除用户前清理该用户的用户态容器并删除 `/var/lib/ovonas-runtime/<uid>`、`/run/ovonas-runtime/<uid>`，防止 UID 复用后继承旧容器；存储池文件仍保留。
+- Helper systemd unit：因 rootless 需要 setuid `newuidmap/newgidmap`，`NoNewPrivileges=no`；`SystemCallFilter=@system-service @mount seccomp sethostname setdomainname`；保持 `PrivateTmp=no`/共享 mount namespace 与地址族限制。已动态验证 rootless Podman 4.3.1 状态/容器/镜像/启用停止重启删除/日志与票据流程，以及非托管容器拒绝操作。
+- 前端容器管理页（`#/containers`，兼容旧 `#/docker`）展示当前用户态运行时、容器/镜像；变更全部经二次认证弹窗与自动附加票据；外部容器只读展示。

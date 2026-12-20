@@ -68,6 +68,12 @@ pool_root = "$DEV_DIR/pool"
 catalog_dir = "$DEV_DIR/catalog"
 apps_dir = "$DEV_DIR/apps"
 
+[runtime]
+state_dir = "$DEV_DIR/runtime-state"
+run_dir = "$DEV_DIR/runtime-run"
+subuid_file = "$DEV_DIR/subuid"
+subgid_file = "$DEV_DIR/subgid"
+
 [web]
 dist_dir = "$WEB_DIST"
 CONF

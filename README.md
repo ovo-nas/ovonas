@@ -54,21 +54,22 @@
 | 文件并发保护 | ✅ | 路径锁、上传租约、原子写入、流式读写 |
 | 设置页面 | ✅ | 全宽工作区 + 内部分类：关于 / 日志 / 用户 / 存储 |
 | 依赖检查 | ✅ | 只读探测，只给发行版安装提示，不执行包管理器 |
-| 运行时探测 | ✅ | Docker Engine / Compose Plugin / Socket 状态；容器列表只读 |
+| 用户态 Podman 运行时 | ✅ | 每用户映射 Linux 账号后以 rootless 模式探测 Podman / 镜像 / 容器；自动准备按 UID 隔离目录与 subuid/subgid |
+| 容器与镜像管理 | ✅ | 当前用户的容器列表、日志、启动/停止/重启/删除，镜像列表/删除；变更需二次认证票据；只操作带 `ovonas.managed=true` 的托管容器 |
 | 应用商店 | 🟡 | 本地 Compose Catalog 浏览与风险预审；**安装/更新/卸载接口尚未开放** |
-| Docker 自动安装 | 🟡 | 已移除安装入口；只做探测，安装由宿主机包管理器完成 |
+| Podman 自动安装 | 🟡 | 不自动安装；依赖检查提示 `podman` / `uidmap` / `crun` / `podman-compose`，由宿主机包管理器安装 |
 | 日志归档设置 | 🟡 | 设置弹窗与本地持久化已提供；后台自动归档任务尚未执行 |
-| 系统更新 / 备份分发 / 完整 TLS 管理面 | ⏳ | 后续计划；管理面 HTTPS 建议由反向代理提供 |
+| 系统更新 / 备份分发 / 本地 CA 与证书轮换 | ⏳ | 后续计划；管理面已内置 TLS，本地 CA/证书自动轮换待补 |
 
 ### 已知边界
 
-- **应用部署未启用**：应用商店当前只读取本地 Catalog、展示 Compose/README 与风险；安装/更新/卸载返回 `app.install_unsupported`。
-- **Docker 只读**：只读取运行时状态和容器列表；不接管已有容器，不提供自动安装或容器编排控制。
+- **用户态 Podman 边界**：只管理当前登录用户映射 Linux 账号下的 rootless Podman 命名空间；外部容器可见但只有带 `ovonas.managed=true` 标签的容器允许生命周期操作；不提供 exec/任意 Podman 参数/镜像拉取 UI；不自动安装 Podman。
+- **应用部署未启用**：`POST /apps/{id}/install` 仍返回 `app.install_unsupported`，Compose 自动部署/更新/卸载留待后续。
 - **日志自动归档**：归档设置保存在浏览器本地，不会自动移动或删除日志；清空日志会同时写入一条 `audit.clear` 记录。
 - **WebDAV LOCK**：当前为进程内锁，不能跨重启持久化；PROPPATCH 死属性已持久化到 SQLite。
 - **NFS**：使用 `sec=sys`（客户端 UID 映射）；`allowed_users/groups` 不参与 NFS 导出过滤，`nfs_clients` 应显式收紧。
 - **Btrfs**：支持多盘、Data/Metadata profile 与在线添加空闲磁盘扩容；RAID5/6 禁用；设备移除/Balance/替换尚未开放。
-- **Core TLS**：Core 管理面当前为 HTTP；WebDAV/FTP 可使用配置证书启用 TLS/FTPS，管理面 HTTPS 建议置于反向代理后。
+- **Core TLS**：Core 管理面提供内置 HTTPS（`[server.tls]`）；非回环 `server.bind`、WebDAV、FTP 未启用 TLS 时配置校验直接拒绝启动。回环部署可保持 HTTP + 本地 HTTPS 反向代理。
 
 ---
 
@@ -87,7 +88,7 @@ ovonas-core  ──非 root（nas）──
              │  Unix socket 0600，SO_PEERCRED，长度前缀帧
              ▼
 ovonas-helper ──root──
-      ├─ 白名单 RPC（56 个方法，禁止任意 Shell）
+      ├─ 白名单 RPC（60 个方法，禁止任意 Shell）
       ├─ 存储安全复检 / 命令白名单执行
       ├─ openat + *at 文件访问（切换目标 UID/GID）
       ├─ SMB / NFS 配置生成与服务重载
@@ -187,8 +188,8 @@ sudo systemctl status ovonas-core ovonas-helper.socket
 
 - SMB：Helper 生成 `/etc/samba/ovonas.d/ovonas-shares.conf`，`smbcontrol smbd reload-config` 重载；用户密码通过 `smbpasswd` 同步。
 - NFS：`/etc/exports.d/ovonas.exports` + `exportfs -ra`，只允许显式客户端列表。
-- WebDAV：`dav-server`，支持 PROPPATCH 死属性持久化与可选 TLS。
-- FTP：`libunftp`，块级流式读写，支持可选 FTPS。
+- WebDAV：`dav-server`，支持 PROPPATCH 死属性持久化与可选 TLS；认证使用映射 Linux 账号的 PAM 密码。
+- FTP：`libunftp`，块级流式读写，支持可选 FTPS；认证同样使用映射 Linux 账号的 PAM 密码。
 
 ### 任务与提示
 
@@ -201,8 +202,8 @@ sudo systemctl status ovonas-core ovonas-helper.socket
 
 - 审计日志双写 SQLite + JSONL，查询支持结果/类别过滤、分页、总数与详情展开；清空需要管理员二次认证。
 - 设置页采用与文件管理一致的全宽工作区 + 内部分类栏：**关于 / 日志 / 用户 / 存储**。
-- 依赖检查只做只读探测，明确列出缺失项与建议安装命令，不自动执行包管理器。
-- Docker 仅做运行时探测与容器只读列表；安装入口已移除。
+- 依赖检查只做只读探测，明确列出缺失项与建议安装命令，不自动执行包管理器（容器能力探测 Podman / podman-compose / setpriv）。
+- 容器管理采用用户态 Podman：按当前登录用户映射的 Linux 账号以 rootless 身份运行，Helper 通过固定白名单模板与 `setpriv --init-groups` 执行；容器/镜像变更需二次认证票据。
 
 ---
 
@@ -222,7 +223,7 @@ Helper（root）：只信 SO_PEERCRED + PAM 校验 + 白名单 + 独立复检
 - **文件安全**：Helper 用 `openat` / `*at` 与 `O_NOFOLLOW` 防路径穿越、符号链接逃逸；通过 `CredentialGuard` 临时切换 `fsuid/fsgid/groups` 执行，结束后恢复。
 - **回收站隔离**：`.ovonas-trash` 根目录 root:root `0711`，用户子目录 `0700`；普通列表与直接路径访问都屏蔽回收站目录。
 - **任务安全**：长时间操作不阻塞 API，任务日志/审计不保存票据与密码明文。
-- **依赖与运行时**：Helper 命令白名单不含包管理器；Core 不会自动安装 Docker 或修改宿主机软件包。
+- **依赖与运行时**：Helper 命令白名单不含包管理器；Core 不会自动安装 Podman 或修改宿主机软件包。容器以映射 Linux 用户的 rootless Podman 运行，不依赖 Docker 或特权容器守护进程；托管容器才允许启停/删除，外部容器只读展示。Helper 以 `setpriv --init-groups` 切换到目标用户执行固定 Podman 模板，并在删除用户时清理该 UID 的容器/镜像状态，防止 UID 复用继承。
 
 详细漏洞报告流程见 [`SECURITY.md`](SECURITY.md)；审计报告见 [`docs/security-audit-2026-12-16.md`](docs/security-audit-2026-12-16.md)。
 
@@ -267,9 +268,10 @@ make dev-ui      # 一键启动本机体验实例
 
 ## 路线图
 
-- [ ] Runtime Provider 接入：Docker 安装/启动、Compose 应用部署、更新与卸载
+- [x] 用户态 Podman Runtime：容器/镜像管理、启停重启删除、日志、按用户 rootless 隔离与票据校验
+- [ ] Compose 应用部署/更新/卸载（在 Catalog 安全子集基础上接入 Podman；应用商店安装当前仍返回未开放）
 - [ ] 日志自动归档后台任务（当前仅保存归档配置）
-- [ ] Core 本地 CA / HTTPS 管理面与证书轮换
+- [x] Core 内置 HTTPS 管理面（`[server.tls]`）；后续：本地 CA 与证书轮换
 - [ ] Btrfs 设备移除、替换与 Balance
 - [ ] 完整备份/恢复与发布物签名分发
 - [ ] 更多系统设置页面（网络、服务、原始配置编辑器）
@@ -278,6 +280,16 @@ make dev-ui      # 一键启动本机体验实例
 - [x] SMB / NFS / WebDAV / FTP(S) 与 ACL
 - [x] 审计日志筛选/分页/清空与设置子页拆分
 
+
+---
+
+## 用户态 Podman 容器管理
+
+- **模型**：每个 ovoNAS 用户映射到宿主机 Linux 账号；Helper 以该 UID/GID 执行 rootless Podman（`setpriv --init-groups`），存储与 `XDG_RUNTIME_DIR` 按 UID 隔离在 `/var/lib/ovonas-runtime/<uid>`、`/run/ovonas-runtime/<uid>`，不依赖 Docker/Podman 守护进程。
+- **宿主机依赖**：需自行安装 `podman`、`uidmap`、`crun`（Debian/Ubuntu：`sudo apt install podman uidmap crun`；可选 Compose：`podman-compose`）。Helper 首次访问某用户时自动补充 `/etc/subuid`、`/etc/subgid` 的 65536 从属 ID 区间（保留已有条目）。
+- **管理页面**：`#/containers`（旧 `#/docker` 自动兼容）显示当前用户态运行时、容器列表与镜像列表；可查看容器日志、启动/停止/重启/删除容器、删除未使用镜像，所有变更需二次认证。
+- **安全约束**：只有带 `ovonas.managed=true` 标签的容器允许启停/删除；外部容器只展示；不接受任意 Podman 参数，仅固定模板（version/info/ps/images/logs/start/stop/restart/rm/rmi）；删除用户时会清理该用户的容器/镜像与运行时状态。
+- **systemd 说明**：Helper 要调用 setuid 的 `newuidmap` 并在 user namespace 中创建容器，因此 unit 关闭 `NoNewPrivileges` 并放行 `seccomp`、`sethostname`、`setdomainname`；其余沙箱约束保持，详见 `deploy/README.md`。
 
 ---
 
