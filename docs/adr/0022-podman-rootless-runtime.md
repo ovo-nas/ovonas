@@ -54,3 +54,5 @@ Docker daemon/socket 权限近似 root，且 ovoNAS 已有「Core 非特权 + Ro
 - 选中存储池后用户态 Podman 数据位于 `<mount_path>/.ovonas/runtime/<uid>/containers/storage`，通过用户态 `.config/containers/storage.conf`（graphroot + 原存储驱动）指定；池根目录仅必要时补其他用户执行位（不授予读/写/列目录），其余目录为 root 所有 0711、用户 0700。
 - 切换时停止当前用户全部容器并等待退出，使用白名单固定模板 `cp -a -- <源> <目标>` 以目标用户身份迁移数据；目标已有数据拒绝覆盖，成功后清理旧副本；切回系统默认时移除 `storage.conf`。
 - 所选存储池临时未挂载时，偏好设置与切换接口仍可用（便于切回默认），运行时状态返回明确不可用原因；删除用户会清理其偏好及仍挂载的所选存储池下的运行时目录。
+
+- 加速源设置始终显示并保留 Docker Hub 官方默认源 `docker.io`（不可删除，作为所有自定义加速源失败后的回退）；`registries.conf` 即使未配置自定义加速源也会显式写入官方 `[[registry]] location = "docker.io"` 块。弹窗提供「恢复默认」一键移除全部自定义加速源。
