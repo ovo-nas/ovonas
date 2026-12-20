@@ -30,7 +30,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 71 个白名单 RPC            │
+                                               │ - 72 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
                                                │ - SMB/NFS 配置重载           │
@@ -132,7 +132,7 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（71 个）
+### 5.2 RPC 白名单（72 个）
 
 | 类别 | 方法 |
 |---|---|
@@ -140,7 +140,7 @@ queued ──▶ running ──▶ succeeded
 | 认证/票据 | `verify_password`、`consume_ticket` |
 | 身份/认证 | `identity_put`、`identity_remove`、`identity_list`、`user_authenticate`、`user_set_password`、`linux_user_ensure`、`linux_user_sync`、`linux_user_delete`、`linux_user_next_ids`、`setup_token_verify` |
 | 共享/配置 | `smb_apply`、`nfs_apply`、`smb_set_password`、`config_patch` |
-| 运行时 | `get_runtime_status`、`runtime_list_containers`、`runtime_container_create`、`runtime_container_logs`、`runtime_container_action`、`runtime_list_images`、`runtime_image_pull`、`runtime_image_remove`、`runtime_compose_list`、`runtime_compose_action`、`runtime_network_list`、`runtime_network_action`、`runtime_preferences_get`、`runtime_preferences_set_mirrors`、`runtime_preferences_set_proxy`、`runtime_preferences_set_service`、`runtime_autostart` |
+| 运行时 | `get_runtime_status`、`runtime_list_containers`、`runtime_container_create`、`runtime_container_logs`、`runtime_container_action`、`runtime_list_images`、`runtime_image_pull`、`runtime_image_remove`、`runtime_compose_list`、`runtime_compose_action`、`runtime_network_list`、`runtime_network_action`、`runtime_preferences_get`、`runtime_preferences_set_mirrors`、`runtime_preferences_set_proxy`、`runtime_preferences_set_service`、`runtime_preferences_set_storage`、`runtime_autostart` |
 | 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_auto_mount`、`storage_scrub`、`storage_btrfs_device_add`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |
 | 文件 | `file_list`、`file_stat`、`file_mkdir`、`file_delete`、`file_trash`、`file_trash_list`、`file_trash_restore`、`file_trash_purge`、`file_trash_empty`、`file_purge`、`file_purge_batch`、`file_move_cleanup`、`file_rename` |
 | 文件会话 | `file_write_open/chunk/close/abort`、`file_read_open/chunk/close` |
@@ -162,7 +162,8 @@ queued ──▶ running ──▶ succeeded
 - **探测与解析**：`podman version --format`、`podman info --format '{{.Host.Security.Rootless}}'`、`podman ps -a --format json`、`podman images --format json`、`podman logs --tail 200 <id>`；兼容 Podman 4.x 与 6.x 输出；`runtime=podman`、`mode=rootless`、不暴露 socket。缺 Podman 或非 rootless 时状态页给出明确提示。
 - **管理与监控**：`podman stats --no-stream --format json` 合并到容器列表（CPU/内存/网络/块 I/O 快照）；`runtime_container_create` 使用受控 `podman run -d` 模板（端口≥1024、环境变量、命名卷/受限宿主卷、命令参数、重启策略、`ovonas.autostart` 标签）；`runtime_list_images`、`runtime_image_pull` 支持镜像管理；`api/registry.rs` 通过固定 Docker Hub API 提供搜索/下载/分页（失败返回 `runtime.registry_unavailable`）。
 - **Compose/网络**：Compose 项目文件位于 `<state_dir>/<uid>/compose/<project>/compose.yaml`；`runtime_compose_action` 通过 `podman-compose -p <project> -f compose.yaml <up -d|start|stop|restart|down>` 在用户态执行（检测 podman-compose 1.0.x 的 `exit code: N` 嵌套失败），`remove` 先 down 再删除项目目录；`runtime_network_*` 通过固定模板管理 Podman 网络。
-- **偏好设置**：`RuntimeSettings` 在 `<state_dir>/prefs/<uid>.json`（root 0600）保存加速源、代理（密码不回显，`has_password`）、`service_enabled`、`auto_start`；加速源写入用户态 `.config/ovonas/registries.conf` 并以 `CONTAINERS_REGISTRIES_CONF` 注入；代理通过 `HTTP_PROXY/HTTPS_PROXY/NO_PROXY` 注入。停用服务会 `podman stop --all --time 2` 并阻止创建/启动/拉取/Compose up；`runtime_autostart` 在 Core 启动后启动带 `ovonas.autostart=true` 的容器。
+- **偏好设置**：`RuntimeSettings` 在 `<state_dir>/prefs/<uid>.json`（root 0600）保存加速源、代理（密码不回显，`has_password`）、`service_enabled`、`auto_start`、所选存储池与挂载根路径；加速源写入用户态 `.config/ovonas/registries.conf` 并以 `CONTAINERS_REGISTRIES_CONF` 注入；代理通过 `HTTP_PROXY/HTTPS_PROXY/NO_PROXY` 注入。停用服务会 `podman stop --all --time 2` 并阻止创建/启动/拉取/Compose up；`runtime_autostart` 在 Core 启动后启动带 `ovonas.autostart=true` 的容器。
+- **存储位置**：`GET /runtime/preferences` 返回 `storage_pool_id` 与实际 `storage_path`；`PUT /runtime/preferences/storage` 选择已挂载存储池或 `null`（系统默认），票据摘要绑定存储池 ID。Core 从存储池记录解析挂载点并验证在线；Helper 独立验证挂载点、写入池内 `.ovonas/runtime/<uid>`、为池根目录补最小执行位并写入用户态 `.config/containers/storage.conf`（driver 保持 vfs/overlay）。切换时停止全部容器并等待停止，通过白名单用户态 `cp -a -- <旧目录> <新目录>` 迁移容器/镜像数据，目标已有数据时拒绝覆盖，成功后清理旧副本。
 - **变更票据**：`container.create/start/stop/restart/remove`、`image.pull/remove`、`compose.manage`、`network.manage`、`runtime.settings` 均绑定动作/目标/摘要；Helper 先枚举当前用户态对象、校验状态与票据字段，再消费票据执行固定模板并写审计；容器启停超时 75s，拉取/创建/Compose 长操作 900s。用户态命名空间内的全部容器均可管理（不再限制 `ovonas.managed` 标签，标签用于标识托管/自动启动）。
 - **清理与边界**：删除 Linux 用户前 Helper 枚举并用 `podman rm --force` 清理该用户托管/全部用户态容器并删除该 UID 的状态目录，避免 UID 复用继承旧容器；不做 exec、任意 Podman 参数或 `--privileged`。应用商店 Compose 部署仍未启用（返回 `app.install_unsupported`）。
 
@@ -211,7 +212,7 @@ queued ──▶ running ──▶ succeeded
 - 文件页交互：统一根视图、固定文件夹（拖入固定/上下排序/取消）、框选、Ctrl/Shift 多选、快捷键、拖拽移动（行 → 目录/固定项）、右键菜单、重命名弹窗、后台任务进度。
 - 存储详情页：Btrfs 已挂载池显示「在线扩容」；弹窗只列出空闲整盘，提交后经重新认证与票据启动任务并在右下角显示进度。
 - 容器管理页：显示 Podman 用户态状态/映射用户/存储路径；容器表支持日志抽屉与启动/停止/重启/删除（带二次认证），镜像表支持删除；外部容器只读展示。
-- 容器管理页（`pages/containers/`）：内部分类「概览 / 容器 / Compose / 本地镜像 / 镜像仓库 / 网络」；概览健康卡与 CPU/内存/网络趋势图；容器卡片（统计/搜索/日志/启停重启删除/添加容器）；Compose 项目卡与新建；本地镜像与镜像仓库（分页/下载/拉取）；网络与加速源/代理设置弹窗。
+- 容器管理页（`pages/containers/`）：内部分类「概览 / 容器 / Compose / 本地镜像 / 镜像仓库 / 网络」；概览健康卡与 CPU/内存/网络趋势图；容器卡片（统计/搜索/日志/启停重启删除/添加容器）；Compose 项目卡与新建；本地镜像与镜像仓库（分页/下载/拉取）；网络与加速源/代理设置弹窗与存储空间选择弹窗。
 - 设置页：`SettingsShell` 内部分类；关于（系统信息/服务/依赖）、日志（筛选/分页/清空/归档设置弹窗）、用户、存储；子页嵌入时隐藏重复 PageHeader。
 
 ## 9. 部署

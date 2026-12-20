@@ -357,10 +357,18 @@
 
 ## 19. Podman 用户态完整管理功能安全边界（2026-12-20）
 
-- 扩展 RPC 白名单至 71 个：新增 `runtime_container_create`、`runtime_image_pull`、`runtime_compose_list/action`、`runtime_network_list/action`、`runtime_preferences_get/set_mirrors/set_proxy/set_service`、`runtime_autostart`。
+- 扩展 RPC 白名单至 72 个：新增 `runtime_container_create`、`runtime_image_pull`、`runtime_compose_list/action`、`runtime_network_list/action`、`runtime_preferences_get/set_mirrors/set_proxy/set_service/set_storage`、`runtime_autostart`。
 - 票据类型扩展 `container.create`、`image.pull`、`compose.manage`、`network.manage`、`runtime.settings`；Core 按请求内容重建绑定动作/目标的摘要，Helper 独立复核票据字段并在执行前再次校验容器/镜像/项目/网络与状态。
 - Podman 参数校验：`podman run` 仅接受固定 `-d`、`--name`、固定标签（`ovonas.managed=true`/`ovonas.autostart=true`）、`--restart`、`-p`（宿主端口≥1024，tcp/udp）、`-e`、`-v`（禁止系统/控制面路径与 docker/podman socket）、受控镜像引用与命令参数；`pull`/`network`/`stop --all` 等同样严格模板；`podman-compose` 仅允许 `--version` 与 `-p <项目> -f compose.yaml (up -d|start|stop|restart|down)`。
 - Compose 目录固定在 `<state_dir>/<uid>/compose/<project>/`，项目名严格校验，原子写入 rootless 用户文件；删除项目先确认项目容器，再执行 down 并清理目录；服务停用后禁止 up/start/restart。
 - 偏好设置：`<state_dir>/prefs/<uid>.json` root 0600 保存代理密码/加速源/开关；API 只返回 `has_password`，代理密码不写日志/审计；加速源写入用户态 `registries.conf`；代理通过进程级环境变量注入；设置变更需 `runtime.settings` 票据。
 - 镜像仓库搜索固定请求 `hub.docker.com`（不接受用户域名），无网络时返回 `502 runtime.registry_unavailable`；镜像拉取仍由 rootless Podman 执行。
 - 管理范围调整为当前用户的 rootless 命名空间内所有容器，符合“用户态权限 = 当前映射用户权限”的边界；跨用户、root 命名空间与 Core/Helper 控制面不可达。
+
+
+## 20. 运行时存储位置切换安全边界（2026-12-20 补充）
+
+- `PUT /runtime/preferences/storage` 使用 `runtime.settings` 票据，摘要计划 `{ "action": "storage", "pool_id": <UUID|null> }` 绑定目标存储池；Core 只接受数据库中存在且状态为 online 的存储池，解析挂载点后交给 Helper。
+- Helper 独立校验挂载路径（绝对、无 `..`、无空白/控制字符/引号、非系统保留路径）并确认是真实挂载点；在池内创建 root 所有 0711 的 `.ovonas/runtime` 与目标 UID 0700 目录；必要时仅给池根目录补其他用户执行位，不授予读/写/列目录。
+- 写入用户态 `storage.conf` 经 `O_NOFOLLOW`/普通文件校验与原子替换；偏好 JSON 仍为 root 0600。切换前停止并等待当前用户容器完全停止；迁移通过新增白名单固定模板 `cp -a -- <绝对源> <绝对目标>`，以目标映射用户身份运行（setpriv），不能读写系统保留路径；目标非空拒绝覆盖，失败清理部分目标。
+- 系统默认位置与自定义位置之间切换会迁移容器/镜像数据并清理旧副本；用户态存储不可用时偏好接口仍可切换回默认，运行时状态返回明确错误。删除用户时清理偏好及挂载有效时其自定义存储目录。

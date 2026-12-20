@@ -58,7 +58,7 @@
 | 容器管理 | ✅ | 概览监控图表与健康统计、容器卡片/搜索/日志/启停重启删除/添加容器（端口、环境变量、卷、命令、重启策略、自动启动）、资源统计 |
 | Compose 项目 | ✅ | 项目管理、新建 compose.yaml 并启动、启动/停止/重启/删除，使用 podman-compose 在用户态目录执行 |
 | 本地镜像 / 镜像仓库 | ✅ | 本地镜像列表/删除/运行容器/拉取；Docker Hub 公共镜像搜索、下载统计、分页、拉取 |
-| 网络与运行时设置 | ✅ | Podman 网络列表/创建/删除；加速源（registries.conf、拖拽排序）、代理（含密码保存不回显）、启用/停用服务、开机自动启动托管容器 |
+| 网络与运行时设置 | ✅ | Podman 网络列表/创建/删除；加速源（registries.conf、拖拽排序）、代理（含密码保存不回显）、启用/停用服务、开机自动启动托管容器；**存储位置选择**（系统默认 / 已挂载存储空间，自动迁移容器与镜像数据） |
 | 应用商店 | 🟡 | 本地 Compose Catalog 浏览与风险预审；**安装/更新/卸载接口尚未开放** |
 | Podman 自动安装 | 🟡 | 不自动安装；依赖检查提示 `podman` / `uidmap` / `crun` / `podman-compose`，由宿主机包管理器安装 |
 | 日志归档设置 | 🟡 | 设置弹窗与本地持久化已提供；后台自动归档任务尚未执行 |
@@ -91,7 +91,7 @@ ovonas-core  ──非 root（nas）──
              │  Unix socket 0600，SO_PEERCRED，长度前缀帧
              ▼
 ovonas-helper ──root──
-      ├─ 白名单 RPC（71 个方法，禁止任意 Shell）
+      ├─ 白名单 RPC（72 个方法，禁止任意 Shell）
       ├─ 存储安全复检 / 命令白名单执行
       ├─ openat + *at 文件访问（切换目标 UID/GID）
       ├─ SMB / NFS 配置生成与服务重载
@@ -289,11 +289,11 @@ make dev-ui      # 一键启动本机体验实例
 
 ## 用户态 Podman 容器管理
 
-- **模型**：每个 ovoNAS 用户映射到宿主机 Linux 账号；Helper 以该 UID/GID 执行 rootless Podman（`setpriv --init-groups`），存储与 `XDG_RUNTIME_DIR` 按 UID 隔离在 `/var/lib/ovonas-runtime/<uid>`、`/run/ovonas-runtime/<uid>`，不依赖 Docker/Podman 守护进程。
-- **宿主机依赖**：需自行安装 `podman`、`uidmap`、`crun`（Debian/Ubuntu：`sudo apt install podman uidmap crun`；可选 Compose：`podman-compose`）。Helper 首次访问某用户时自动补充 `/etc/subuid`、`/etc/subgid` 的 65536 从属 ID 区间（保留已有条目）。
-- **管理页面**：`#/containers`（旧 `#/docker` 自动兼容）显示当前用户态运行时、容器列表与镜像列表；可查看容器日志、启动/停止/重启/删除容器、删除未使用镜像，所有变更需二次认证。
+- **模型**：每个 ovoNAS 用户映射到宿主机 Linux 账号；Helper 以该 UID/GID 执行 rootless Podman（`setpriv --init-groups`），配置/运行目录按 UID 隔离在 `/var/lib/ovonas-runtime/<uid>`、`/run/ovonas-runtime/<uid>`；容器/镜像数据默认位于 `<uid>/.local/share/containers/storage`，也可在概览「存储位置」中切换到已挂载的 ovoNAS 存储空间；不依赖 Docker/Podman 守护进程。
+- **宿主机依赖**：需自行安装 `podman`、`uidmap`、`crun`（Debian/Ubuntu：`sudo apt install podman uidmap crun podman-compose`）。Helper 首次访问某用户时自动补充 `/etc/subuid`、`/etc/subgid` 的 65536 从属 ID 区间（保留已有条目）。
+- **管理页面**：`#/containers/{overview,containers,compose,images,registry,networks}`（旧 `#/docker` 自动兼容），所有变更需二次认证与一次性票据。
 - **管理能力**：概览（健康统计、CPU/内存/网络实时图表、服务开关、自动启动）、容器（+添加容器、日志、启停重启删除、CPU/内存/网络统计）、Compose（新建/启动/停止/重启/删除）、本地镜像（拉取/运行/删除）、镜像仓库（Docker Hub 搜索/下载/分页）、网络（创建/删除）、加速源/代理设置；所有变更操作均需二次认证票据与固定命令模板。
-- **用户态存储与清理**：Compose 文件保存在 `<state_dir>/<uid>/compose/<project>/compose.yaml`；代理密码仅保存在 Helper 的 root 0600 偏好文件中（API 只返回 `has_password`）；删除用户时会清理该用户的容器/镜像与运行时状态，防止 UID 复用继承。
+- **用户态存储与清理**：Compose 文件保存在 `<state_dir>/<uid>/compose/<project>/compose.yaml`；默认容器存储位于系统盘，可在概览「存储位置」中选择任意已挂载 ovoNAS 存储空间（写入池内 `.ovonas/runtime/<uid>`，通过用户态 `storage.conf` 指定 graphroot）；切换时停止容器并由受控用户态 `cp -a` 迁移现有容器/镜像。代理密码仅保存在 Helper 的 root 0600 偏好文件中（API 只返回 `has_password`）；删除用户时会清理该用户的容器/镜像、偏好及所选存储空间下的运行时数据，防止 UID 复用继承。
 - **systemd 说明**：Helper 要调用 setuid 的 `newuidmap` 并在 user namespace 中创建容器，因此 unit 关闭 `NoNewPrivileges` 并放行 `seccomp`、`sethostname`、`setdomainname`；其余沙箱约束保持，详见 `deploy/README.md`。
 
 ---

@@ -46,3 +46,11 @@ Docker daemon/socket 权限近似 root，且 ovoNAS 已有「Core 非特权 + Ro
 - 管理页扩展为概览/容器/Compose/本地镜像/镜像仓库/网络六个子页，提供健康统计与实时 CPU/内存/网络图表、容器统计与创建表单、podman-compose 项目生命周期、镜像拉取与 Docker Hub 搜索（Core 固定 host API）、网络管理、加速源/代理/服务开关/自动启动设置。
 - 这些变更操作新增 `container.create`、`image.pull`、`compose.manage`、`network.manage`、`runtime.settings` 票据类型，仍由 Helper 独立重建并校验摘要后消费；容器创建/Compose/网络命令使用严格参数校验的白名单模板。
 - 用户态命名空间内所有容器均可管理（标记 `ovonas.managed=true` / `ovonas.autostart=true` 仅用于标识托管/自动启动）；`RuntimeSettings` 在 `<state_dir>/prefs/<uid>.json`（root 0600）保存偏好，代理密码不回显；停用服务会停止全部运行中容器并阻断启停/创建/拉取/Compose up；Core 启动后拉起带 `ovonas.autostart=true` 的容器。
+
+
+## 存储位置选择（2026-12-20 补充）
+
+- 概览服务卡的「存储位置」可打开「选择存储空间」弹窗，列出系统默认存储与全部 ovoNAS 存储空间（容量、文件系统/RAID 配置、挂载状态）；只允许选择已挂载（online）存储空间，挂载点与挂载状态由 Core 与 Helper 双重校验。
+- 选中存储池后用户态 Podman 数据位于 `<mount_path>/.ovonas/runtime/<uid>/containers/storage`，通过用户态 `.config/containers/storage.conf`（graphroot + 原存储驱动）指定；池根目录仅必要时补其他用户执行位（不授予读/写/列目录），其余目录为 root 所有 0711、用户 0700。
+- 切换时停止当前用户全部容器并等待退出，使用白名单固定模板 `cp -a -- <源> <目标>` 以目标用户身份迁移数据；目标已有数据拒绝覆盖，成功后清理旧副本；切回系统默认时移除 `storage.conf`。
+- 所选存储池临时未挂载时，偏好设置与切换接口仍可用（便于切回默认），运行时状态返回明确不可用原因；删除用户会清理其偏好及仍挂载的所选存储池下的运行时目录。
