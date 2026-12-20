@@ -197,7 +197,7 @@ queued ──▶ running ──▶ succeeded
 
 ## 7. 共享服务
 
-- **SMB**：Helper 生成 `smb.conf` include 片段（工作组成员、只读、guest、allowed users/groups → `valid users`），`smbcontrol smbd reload-config` 重载；`smbpasswd -a -s`（stdin，密码零化）同步 ovoNAS 用户密码到 Samba。
+- **SMB**：Helper 生成 `smb.conf` include 片段（工作组成员、只读、guest、allowed users/groups → `valid users`），`smbcontrol smbd reload-config` 重载；生成的配置会显式禁用宿主默认 `[homes]`、`[printers]`、`[print$]` 与打印共享（`load printers = no`），只暴露 ovoNAS 管理的共享；`smbpasswd -a -s`（stdin，密码零化）同步 ovoNAS 用户密码到 Samba。
 - **NFS**：生成 `/etc/exports.d/ovonas.exports` 并 `exportfs -ra`；只使用显式 `nfs_clients`；`sec=sys`。
 - **WebDAV**：Core 进程内 `dav-server` 自定义 `DavFileSystem` → Helper 文件 RPC；可选 `tokio-rustls` TLS；PROPPATCH 死属性持久化到 `webdav_properties` 表；只读共享拒绝写；删除进入回收站。
 - **FTP/FTPS**：Core 进程内 `libunftp`，自定义认证（Helper PAM + 限流 + 审计）；流式分块读写；启用 TLS 时强制控制与数据通道。
