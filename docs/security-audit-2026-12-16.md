@@ -362,7 +362,7 @@
 - Podman 参数校验：`podman run` 仅接受固定 `-d`、`--name`、固定标签（`ovonas.managed=true`/`ovonas.autostart=true`）、`--restart`、`-p`（宿主端口≥1024，tcp/udp）、`-e`、`-v`（禁止系统/控制面路径与 docker/podman socket）、受控镜像引用与命令参数；`pull`/`network`/`stop --all` 等同样严格模板；`podman-compose` 仅允许 `--version` 与 `-p <项目> -f compose.yaml (up -d|start|stop|restart|down)`。
 - Compose 目录固定在 `<state_dir>/<uid>/compose/<project>/`，项目名严格校验，原子写入 rootless 用户文件；删除项目先确认项目容器，再执行 down 并清理目录；服务停用后禁止 up/start/restart。
 - 偏好设置：`<state_dir>/prefs/<uid>.json` root 0600 保存代理密码/加速源/开关；API 只返回 `has_password`，代理密码不写日志/审计；加速源写入用户态 `registries.conf`；代理通过进程级环境变量注入；设置变更需 `runtime.settings` 票据。
-- 镜像仓库搜索固定请求 `hub.docker.com`（不接受用户域名），无网络时返回 `502 runtime.registry_unavailable`；镜像拉取仍由 rootless Podman 执行。
+- 镜像仓库搜索仅请求固定公共域名：`hub.docker.com`（Docker Hub）与 `1ms.run/api/v1/registry/search`（当加速源包含 1ms 或 Docker Hub 不可达时回退），不接受用户传入域名；无网络时返回 `502 runtime.registry_unavailable`；镜像拉取仍由 rootless Podman 执行。
 - 管理范围调整为当前用户的 rootless 命名空间内所有容器，符合“用户态权限 = 当前映射用户权限”的边界；跨用户、root 命名空间与 Core/Helper 控制面不可达。
 
 
