@@ -237,3 +237,5 @@ queued ──▶ running ──▶ succeeded
 - Core 管理面已内置 HTTPS（`[server.tls]`）；本地 CA/证书轮换仍待补。
 - 网络管理只读；无完整备份/恢复/发布分发 CLI 闭环。
 - `IdentityRemove` 无独立票据（仅影响对应映射，使访问 fail-closed）。
+
+- 文件管理路由与展示：`#/files?pool=<id>&path=<folder...>` 中只有在 `path` 非空时才会使用 `pool` 进入文件夹视图；`pool` 加空路径会归一化为统一根。统一根只聚合各存储池根目录下的文件夹（过滤文件），上传入口仅在文件夹内显示；`FileWorkspace` 不再提供按存储池挂载的侧栏入口。
