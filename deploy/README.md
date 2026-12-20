@@ -171,7 +171,7 @@ Core 不持有任何 capability。若要把 `server.bind` 改为 `<1024` 端口�
 - 需先安装 `podman`、`uidmap`、`crun` 与 `podman-compose`（用于 Compose 项目管理）；`newuidmap`/`newgidmap` 必须保留 setuid root（`uidmap` 包默认），`setpriv` 来自 util-linux。
 - 管理页 `#/containers/{overview,containers,compose,images,registry,networks}`（旧 `#/docker` 兼容）：概览（健康统计/CPU/内存/网络趋势、服务开关、开机自动启动）、容器（添加/日志/启停重启删除/统计）、Compose 项目、本地镜像（拉取/运行/删除）、镜像仓库搜索（Docker Hub）、网络管理、加速源与代理设置。变更操作需二次认证票据（`container.create/start/stop/restart/remove`、`image.pull/remove`、`compose.manage`、`network.manage`、`runtime.settings`），Helper 只允许固定 Podman/podman-compose 模板。
 - 设置文件：`runtime.state_dir/prefs/<uid>.json`（root 0600，包含代理密码/加速源/服务开关/所选存储池）与用户态 `<home>/.config/ovonas/registries.conf`、`<home>/.config/containers/storage.conf`；API 不返回代理密码。停用服务会停止全部运行中容器并阻止创建/启动/拉取/Compose up；Core 启动后自动启动带 `ovonas.autostart=true` 标签的容器。
-- 存储位置：概览「存储位置」可在系统默认与任一已挂载存储池间切换；自定义位置为 `<pool_mount>/.ovonas/runtime/<uid>/containers/storage`（池根必要时补 x 执行位，目录属主为目标用户、0700），切换时停止容器并通过用户态 `cp -a` 迁移容器/镜像数据；目标非空拒绝覆盖。Helper 固定命令白名单新增 `cp -a -- <源> <目标>` 模板（仅以映射用户身份执行）。
+- 存储位置：概览「存储位置」可在系统默认与任一已挂载存储池间切换；自定义位置为 `<pool_mount>/.ovonas/runtime/<uid>/containers/storage`（`.ovonas` 为内部目录，文件管理/WebDAV/FTP 隐藏并拒绝访问；池根必要时补 x 执行位，目录属主为目标用户、0700），切换时停止容器并通过用户态 `cp -a` 迁移容器/镜像数据；目标非空拒绝覆盖。Helper 固定命令白名单新增 `cp -a -- <源> <目标>` 模板（仅以映射用户身份执行）。
 - 不使用 rootful Podman 或 Docker Socket；容器不能继承 `nas` 的 Helper socket/数据库权限（rootless 进程映射为普通映射用户）。
 - 删除 ovoNAS 用户前 Helper 会先 `podman rm --force` 清理该用户态容器并删除对应 UID 的状态目录，防止 UID 复用后新用户继承旧容器；随后删除 Linux 账号与私有主组（存储池文件保留）。
 - 限制：管理页只显示/管理当前登录用户的 rootless 命名空间；不提供 exec、任意 Podman 参数、`--privileged` 或自动安装 Podman；应用商店 Compose 自动部署仍返回未开放。

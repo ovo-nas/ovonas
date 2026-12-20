@@ -293,7 +293,7 @@ make dev-ui      # 一键启动本机体验实例
 - **宿主机依赖**：需自行安装 `podman`、`uidmap`、`crun`（Debian/Ubuntu：`sudo apt install podman uidmap crun podman-compose`）。Helper 首次访问某用户时自动补充 `/etc/subuid`、`/etc/subgid` 的 65536 从属 ID 区间（保留已有条目）。
 - **管理页面**：`#/containers/{overview,containers,compose,images,registry,networks}`（旧 `#/docker` 自动兼容），所有变更需二次认证与一次性票据。
 - **管理能力**：概览（健康统计、CPU/内存/网络实时图表、服务开关、自动启动）、容器（+添加容器、日志、启停重启删除、CPU/内存/网络统计）、Compose（新建/启动/停止/重启/删除）、本地镜像（拉取/运行/删除）、镜像仓库（Docker Hub 搜索/下载/分页）、网络（创建/删除）、加速源/代理设置；所有变更操作均需二次认证票据与固定命令模板。
-- **用户态存储与清理**：Compose 文件保存在 `<state_dir>/<uid>/compose/<project>/compose.yaml`；默认容器存储位于系统盘，可在概览「存储位置」中选择任意已挂载 ovoNAS 存储空间（写入池内 `.ovonas/runtime/<uid>`，通过用户态 `storage.conf` 指定 graphroot）；切换时停止容器并由受控用户态 `cp -a` 迁移现有容器/镜像。代理密码仅保存在 Helper 的 root 0600 偏好文件中（API 只返回 `has_password`）；删除用户时会清理该用户的容器/镜像、偏好及所选存储空间下的运行时数据，防止 UID 复用继承。
+- **用户态存储与清理**：Compose 文件保存在 `<state_dir>/<uid>/compose/<project>/compose.yaml`；默认容器存储位于系统盘，可在概览「存储位置」中选择任意已挂载 ovoNAS 存储空间（写入池内 `.ovonas/runtime/<uid>`，通过用户态 `storage.conf` 指定 graphroot；`.ovonas` 是内部目录，文件管理/WebDAV/FTP 均隐藏并禁止访问）；切换时停止容器并由受控用户态 `cp -a` 迁移现有容器/镜像。代理密码仅保存在 Helper 的 root 0600 偏好文件中（API 只返回 `has_password`）；删除用户时会清理该用户的容器/镜像、偏好及所选存储空间下的运行时数据，防止 UID 复用继承。
 - **systemd 说明**：Helper 要调用 setuid 的 `newuidmap` 并在 user namespace 中创建容器，因此 unit 关闭 `NoNewPrivileges` 并放行 `seccomp`、`sethostname`、`setdomainname`；其余沙箱约束保持，详见 `deploy/README.md`。
 
 ---
