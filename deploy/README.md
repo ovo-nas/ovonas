@@ -168,8 +168,9 @@ Core 不持有任何 capability。若要把 `server.bind` 改为 `<1024` 端口�
 
 - 每个 ovoNAS 用户映射到同名 Linux 账号；Helper 通过 `/usr/bin/setpriv --reuid <uid> --regid <gid> --init-groups` 切换到该用户后执行固定模板的 `podman` 命令，不经过 Docker，也不需要容器守护进程或 socket。
 - 首次访问时 Helper 在该 UID 的 `/var/lib/ovonas-runtime/<uid>`（0700）下创建 `HOME`/`XDG_DATA_HOME`/`XDG_CONFIG_HOME`/`XDG_CACHE_HOME`，在 `/run/ovonas-runtime/<uid>`（0700）创建 `XDG_RUNTIME_DIR`；root 权限下自动向 `/etc/subuid`、`/etc/subgid` 追加缺失的 65536 从属 ID 区间（已有条目/其他区间不会覆盖，检测重叠，原子写入，拒绝符号链接）。
-- 需先安装 `podman`、`uidmap`、`crun`；`newuidmap`/`newgidmap` 必须保留 setuid root（`uidmap` 包默认），`setpriv` 来自 util-linux。
-- 管理页 `#/containers`（旧 `#/docker` 兼容）：显示当前用户态状态、容器、镜像；容器可查看最近 200 行日志、启动/停止/重启/删除；镜像可删除。变更操作需二次认证票据（`container.start/stop/restart/remove`、`image.remove`，摘要绑定对象 ID 与动作），Helper 只允许固定 Podman 模板并校验目标容器带 `ovonas.managed=true` 标签。
+- 需先安装 `podman`、`uidmap`、`crun` 与 `podman-compose`（用于 Compose 项目管理）；`newuidmap`/`newgidmap` 必须保留 setuid root（`uidmap` 包默认），`setpriv` 来自 util-linux。
+- 管理页 `#/containers/{overview,containers,compose,images,registry,networks}`（旧 `#/docker` 兼容）：概览（健康统计/CPU/内存/网络趋势、服务开关、开机自动启动）、容器（添加/日志/启停重启删除/统计）、Compose 项目、本地镜像（拉取/运行/删除）、镜像仓库搜索（Docker Hub）、网络管理、加速源与代理设置。变更操作需二次认证票据（`container.create/start/stop/restart/remove`、`image.pull/remove`、`compose.manage`、`network.manage`、`runtime.settings`），Helper 只允许固定 Podman/podman-compose 模板。
+- 设置文件：`runtime.state_dir/prefs/<uid>.json`（root 0600，包含代理密码/加速源/服务开关）与用户态 `<home>/.config/ovonas/registries.conf`；API 不返回代理密码。停用服务会停止全部运行中容器并阻止创建/启动/拉取/Compose up；Core 启动后自动启动带 `ovonas.autostart=true` 标签的容器。
 - 不使用 rootful Podman 或 Docker Socket；容器不能继承 `nas` 的 Helper socket/数据库权限（rootless 进程映射为普通映射用户）。
 - 删除 ovoNAS 用户前 Helper 会先 `podman rm --force` 清理该用户态容器并删除对应 UID 的状态目录，防止 UID 复用后新用户继承旧容器；随后删除 Linux 账号与私有主组（存储池文件保留）。
 - 限制：管理页只显示/管理当前登录用户的 rootless 命名空间；不提供 exec、任意 Podman 参数、`--privileged` 或自动安装 Podman；应用商店 Compose 自动部署仍返回未开放。

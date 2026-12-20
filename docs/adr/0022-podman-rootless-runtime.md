@@ -40,3 +40,9 @@ Docker daemon/socket 权限近似 root，且 ovoNAS 已有「Core 非特权 + Ro
 - `crates/ovonas-core/src/api/runtime.rs`
 - `web/src/pages/ContainersPage.tsx`
 - `deploy/systemd/ovonas-helper.service`
+
+## 后续扩展（2026-12-20 迭代）
+
+- 管理页扩展为概览/容器/Compose/本地镜像/镜像仓库/网络六个子页，提供健康统计与实时 CPU/内存/网络图表、容器统计与创建表单、podman-compose 项目生命周期、镜像拉取与 Docker Hub 搜索（Core 固定 host API）、网络管理、加速源/代理/服务开关/自动启动设置。
+- 这些变更操作新增 `container.create`、`image.pull`、`compose.manage`、`network.manage`、`runtime.settings` 票据类型，仍由 Helper 独立重建并校验摘要后消费；容器创建/Compose/网络命令使用严格参数校验的白名单模板。
+- 用户态命名空间内所有容器均可管理（标记 `ovonas.managed=true` / `ovonas.autostart=true` 仅用于标识托管/自动启动）；`RuntimeSettings` 在 `<state_dir>/prefs/<uid>.json`（root 0600）保存偏好，代理密码不回显；停用服务会停止全部运行中容器并阻断启停/创建/拉取/Compose up；Core 启动后拉起带 `ovonas.autostart=true` 的容器。

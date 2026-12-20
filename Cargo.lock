@@ -1760,6 +1760,7 @@ dependencies = [
  "ovonas-rpc",
  "ovonas-storage",
  "rand 0.8.8",
+ "reqwest",
  "rustls",
  "rustls-pemfile",
  "serde",

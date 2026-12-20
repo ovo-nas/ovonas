@@ -54,8 +54,11 @@
 | 文件并发保护 | ✅ | 路径锁、上传租约、原子写入、流式读写 |
 | 设置页面 | ✅ | 全宽工作区 + 内部分类：关于 / 日志 / 用户 / 存储 |
 | 依赖检查 | ✅ | 只读探测，只给发行版安装提示，不执行包管理器 |
-| 用户态 Podman 运行时 | ✅ | 每用户映射 Linux 账号后以 rootless 模式探测 Podman / 镜像 / 容器；自动准备按 UID 隔离目录与 subuid/subgid |
-| 容器与镜像管理 | ✅ | 当前用户的容器列表、日志、启动/停止/重启/删除，镜像列表/删除；变更需二次认证票据；只操作带 `ovonas.managed=true` 的托管容器 |
+| 用户态 Podman 运行时 | ✅ | 每用户映射 Linux 账号后以 rootless 模式探测 Podman / 镜像 / 容器 / 网络；自动准备按 UID 隔离目录与 subuid/subgid |
+| 容器管理 | ✅ | 概览监控图表与健康统计、容器卡片/搜索/日志/启停重启删除/添加容器（端口、环境变量、卷、命令、重启策略、自动启动）、资源统计 |
+| Compose 项目 | ✅ | 项目管理、新建 compose.yaml 并启动、启动/停止/重启/删除，使用 podman-compose 在用户态目录执行 |
+| 本地镜像 / 镜像仓库 | ✅ | 本地镜像列表/删除/运行容器/拉取；Docker Hub 公共镜像搜索、下载统计、分页、拉取 |
+| 网络与运行时设置 | ✅ | Podman 网络列表/创建/删除；加速源（registries.conf、拖拽排序）、代理（含密码保存不回显）、启用/停用服务、开机自动启动托管容器 |
 | 应用商店 | 🟡 | 本地 Compose Catalog 浏览与风险预审；**安装/更新/卸载接口尚未开放** |
 | Podman 自动安装 | 🟡 | 不自动安装；依赖检查提示 `podman` / `uidmap` / `crun` / `podman-compose`，由宿主机包管理器安装 |
 | 日志归档设置 | 🟡 | 设置弹窗与本地持久化已提供；后台自动归档任务尚未执行 |
@@ -63,7 +66,7 @@
 
 ### 已知边界
 
-- **用户态 Podman 边界**：只管理当前登录用户映射 Linux 账号下的 rootless Podman 命名空间；外部容器可见但只有带 `ovonas.managed=true` 标签的容器允许生命周期操作；不提供 exec/任意 Podman 参数/镜像拉取 UI；不自动安装 Podman。
+- **用户态 Podman 边界**：只管理当前登录用户映射 Linux 账号下的 rootless Podman 命名空间（该命名空间内所有容器均可管理）；支持创建/拉取/Compose/网络/镜像/加速源/代理；不提供 exec、任意 Podman 参数或 `--privileged`；不自动安装 Podman。
 - **应用部署未启用**：`POST /apps/{id}/install` 仍返回 `app.install_unsupported`，Compose 自动部署/更新/卸载留待后续。
 - **日志自动归档**：归档设置保存在浏览器本地，不会自动移动或删除日志；清空日志会同时写入一条 `audit.clear` 记录。
 - **WebDAV LOCK**：当前为进程内锁，不能跨重启持久化；PROPPATCH 死属性已持久化到 SQLite。
@@ -88,7 +91,7 @@ ovonas-core  ──非 root（nas）──
              │  Unix socket 0600，SO_PEERCRED，长度前缀帧
              ▼
 ovonas-helper ──root──
-      ├─ 白名单 RPC（60 个方法，禁止任意 Shell）
+      ├─ 白名单 RPC（71 个方法，禁止任意 Shell）
       ├─ 存储安全复检 / 命令白名单执行
       ├─ openat + *at 文件访问（切换目标 UID/GID）
       ├─ SMB / NFS 配置生成与服务重载
@@ -269,7 +272,8 @@ make dev-ui      # 一键启动本机体验实例
 ## 路线图
 
 - [x] 用户态 Podman Runtime：容器/镜像管理、启停重启删除、日志、按用户 rootless 隔离与票据校验
-- [ ] Compose 应用部署/更新/卸载（在 Catalog 安全子集基础上接入 Podman；应用商店安装当前仍返回未开放）
+- [x] Compose 项目管理（podman-compose：新建/启动/停止/重启/删除）
+- [ ] 应用商店 Catalog 一键部署/更新/卸载（当前仍返回未开放）
 - [ ] 日志自动归档后台任务（当前仅保存归档配置）
 - [x] Core 内置 HTTPS 管理面（`[server.tls]`）；后续：本地 CA 与证书轮换
 - [ ] Btrfs 设备移除、替换与 Balance
@@ -288,7 +292,8 @@ make dev-ui      # 一键启动本机体验实例
 - **模型**：每个 ovoNAS 用户映射到宿主机 Linux 账号；Helper 以该 UID/GID 执行 rootless Podman（`setpriv --init-groups`），存储与 `XDG_RUNTIME_DIR` 按 UID 隔离在 `/var/lib/ovonas-runtime/<uid>`、`/run/ovonas-runtime/<uid>`，不依赖 Docker/Podman 守护进程。
 - **宿主机依赖**：需自行安装 `podman`、`uidmap`、`crun`（Debian/Ubuntu：`sudo apt install podman uidmap crun`；可选 Compose：`podman-compose`）。Helper 首次访问某用户时自动补充 `/etc/subuid`、`/etc/subgid` 的 65536 从属 ID 区间（保留已有条目）。
 - **管理页面**：`#/containers`（旧 `#/docker` 自动兼容）显示当前用户态运行时、容器列表与镜像列表；可查看容器日志、启动/停止/重启/删除容器、删除未使用镜像，所有变更需二次认证。
-- **安全约束**：只有带 `ovonas.managed=true` 标签的容器允许启停/删除；外部容器只展示；不接受任意 Podman 参数，仅固定模板（version/info/ps/images/logs/start/stop/restart/rm/rmi）；删除用户时会清理该用户的容器/镜像与运行时状态。
+- **管理能力**：概览（健康统计、CPU/内存/网络实时图表、服务开关、自动启动）、容器（+添加容器、日志、启停重启删除、CPU/内存/网络统计）、Compose（新建/启动/停止/重启/删除）、本地镜像（拉取/运行/删除）、镜像仓库（Docker Hub 搜索/下载/分页）、网络（创建/删除）、加速源/代理设置；所有变更操作均需二次认证票据与固定命令模板。
+- **用户态存储与清理**：Compose 文件保存在 `<state_dir>/<uid>/compose/<project>/compose.yaml`；代理密码仅保存在 Helper 的 root 0600 偏好文件中（API 只返回 `has_password`）；删除用户时会清理该用户的容器/镜像与运行时状态，防止 UID 复用继承。
 - **systemd 说明**：Helper 要调用 setuid 的 `newuidmap` 并在 user namespace 中创建容器，因此 unit 关闭 `NoNewPrivileges` 并放行 `seccomp`、`sethostname`、`setdomainname`；其余沙箱约束保持，详见 `deploy/README.md`。
 
 ---
