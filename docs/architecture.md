@@ -30,7 +30,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 72 个白名单 RPC            │
+                                               │ - 71 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
                                                │ - SMB/NFS 配置重载           │
@@ -120,7 +120,7 @@ queued ──▶ running ──▶ succeeded
 - `TaskManager` 支持并发 worker；任务终态写 result/error 与审计；服务启动把残留 running 标记 `interrupted` 不自动重试。
 - 长任务 RPC 使用 `call_with_timeout`（整盘写零 24h）。
 - 任务类型：存储创建/导入/挂载/卸载/Scrub/销毁/擦除/分区、`file.copy`、`file.move`。
-- 文件移动：先复制到目标（可跨池），成功后通过 `file_move_cleanup` 直接清理源路径，**不进入回收站**；复制/移动均可撤销（逆任务或删除目标）。
+- 文件移动：先复制到目标（可跨池），成功后源路径移入回收站（可恢复，永久删除仍必须走 `file.purge` 票据）；复制/移动均可撤销（逆任务或删除目标）。
 - 前端 `TaskTipsProvider` 轮询 `/tasks?status=running|queued`，刷新后自动恢复未结束任务提示；完成显示 2 秒读条并自动隐藏。
 
 ## 5. Helper 与 RPC
@@ -132,7 +132,7 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（72 个）
+### 5.2 RPC 白名单（71 个）
 
 | 类别 | 方法 |
 |---|---|
@@ -142,7 +142,7 @@ queued ──▶ running ──▶ succeeded
 | 共享/配置 | `smb_apply`、`nfs_apply`、`smb_set_password`、`config_patch` |
 | 运行时 | `get_runtime_status`、`runtime_list_containers`、`runtime_container_create`、`runtime_container_logs`、`runtime_container_action`、`runtime_list_images`、`runtime_image_pull`、`runtime_image_remove`、`runtime_compose_list`、`runtime_compose_action`、`runtime_network_list`、`runtime_network_action`、`runtime_preferences_get`、`runtime_preferences_set_mirrors`、`runtime_preferences_set_proxy`、`runtime_preferences_set_service`、`runtime_preferences_set_storage`、`runtime_autostart` |
 | 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_auto_mount`、`storage_scrub`、`storage_btrfs_device_add`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |
-| 文件 | `file_list`、`file_stat`、`file_mkdir`、`file_delete`、`file_trash`、`file_trash_list`、`file_trash_restore`、`file_trash_purge`、`file_trash_empty`、`file_purge`、`file_purge_batch`、`file_move_cleanup`、`file_rename` |
+| 文件 | `file_list`、`file_stat`、`file_mkdir`、`file_delete`、`file_trash`、`file_trash_list`、`file_trash_restore`、`file_trash_purge`、`file_trash_empty`、`file_purge`、`file_purge_batch`、`file_rename` |
 | 文件会话 | `file_write_open/chunk/close/abort`、`file_read_open/chunk/close` |
 
 ### 5.3 文件安全模型
@@ -153,7 +153,7 @@ queued ──▶ running ──▶ succeeded
 - 写文件：同目录临时文件 + 分块写入 + 原子重命名；上传租约阻止父目录被删除/重命名/移动。
 - 回收站布局：`.ovonas-trash/<uid>/<timestamp>-<uuid>-<name>`，元数据在 `.ovonas-trash/<uid>/.ovonas-meta/<trash_name>.json`；根目录 root:root `0711`，用户目录 `0700`；根列表与直接路径访问均屏蔽 `.ovonas-trash`。
 - 永久删除/清空回收站/批量删除必须 `file.purge` 票据；普通删除无票据直接回收站；`file_trash_restore` 不覆盖已有目标；恢复后删除元数据。
-- 文件移动清理使用专用 `file_move_cleanup`（直接移除源、不进回收站）；仅供 Core 任务执行器调用。
+- 文件移动成功后源路径进入回收站；永久删除仅能通过 `file.purge` 票据调用 `file_purge`/`file_purge_batch`。
 
 ### 5.5 用户态 Podman 容器管理
 

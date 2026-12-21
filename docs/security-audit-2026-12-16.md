@@ -376,3 +376,16 @@
 - 文件管理隔离：池根 `.ovonas`（运行时存储内部目录）与 `.ovonas-trash`/`lost+found` 一样从目录列表隐藏；路径解析在首组件即拒绝 `.ovonas`（`file.forbidden`），新建/重命名/上传/删除/回收站恢复均无法进入或覆盖该目录。
 
 - 上传临时文件隔离：`.ovonas-upload-*` 与批量永久删除暂存 `.ovonas-purge-*` 在目录列表中隐藏，路径解析与新建名称均拒绝这些内部保留前缀；Helper 重启导致会话丢失时残留的临时文件不再暴露给文件管理/WebDAV/FTP。
+
+
+---
+
+## 21. 2026-12-21 安全审计整改
+
+1. **Compose Remove 符号链接删除**：Helper 不再对用户目录派生的 Compose 项目路径调用 `std::fs::remove_dir_all`；新增基于受信目录 fd 的 `remove_runtime_relative` / 递归 `openat(O_NOFOLLOW|O_DIRECTORY)` 删除，逐级拒绝符号链接（中间或末级），子项符号链接只删除链接本身。测试覆盖 `home/compose -> /` 与项目目录符号链接，确认外部目录不受影响。
+2. **运行时存储迁移旧目录清理**：`update_storage` 的系统默认位置与池内目标/旧位置清理、失败回滚与 `remove_user_state` 均改为相同的 fd 相对无符号链接删除；不再以 root `remove_dir_all` 跟随用户控制的中间链接。
+3. **移动任务永久删除绕过票据**：移除 `file_move_cleanup` RPC 及白名单方法（RPC 白名单 71 个）；后台 `move` 任务复制成功后通过常规 `file_trash` 将源路径移入回收站，永久删除仍需 `file.purge` 二次认证票据。
+4. **登录失败限流淘汰绕过**：限流表只对存在的 ovoNAS 账号记录失败（不存在用户名仍执行等价 PAM 校验与审计，但不写入/挤占按账号计数）；超过清理阈值时只清理锁定已过期或超过锁定窗口的条目，绝不淘汰仍在累计失败的真实账号；增加 3000 个随机用户名洪泛回归测试，确认目标账号仍按时锁定。
+5. **FIFO 阻塞与下载流空转**：`read_open` 先用 `fstatat(AT_SYMLINK_NOFOLLOW)` 确认普通文件，再以 `O_NONBLOCK|O_NOFOLLOW` 打开并用 `fstat` 校验类型与 `dev/ino`；新增 FIFO 拒绝测试。Core 下载流在 `chunk.eof` 或空分块且未达声明大小时关闭 Helper 读会话并返回错误，不再同一 offset 空转。
+
+验证：`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 通过；新增/更新 Compose/存储符号链接清理、FIFO 打开、登录限流洪泛、RPC 方法数量测试。

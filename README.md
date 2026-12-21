@@ -91,7 +91,7 @@ ovonas-core  ──非 root（nas）──
              │  Unix socket 0600，SO_PEERCRED，长度前缀帧
              ▼
 ovonas-helper ──root──
-      ├─ 白名单 RPC（72 个方法，禁止任意 Shell）
+      ├─ 白名单 RPC（71 个方法，禁止任意 Shell）
       ├─ 存储安全复检 / 命令白名单执行
       ├─ openat + *at 文件访问（切换目标 UID/GID）
       ├─ SMB / NFS 配置生成与服务重载
@@ -175,7 +175,7 @@ sudo systemctl status ovonas-core ovonas-helper.socket
 - 固定文件夹支持拖入固定、上下拖动排序、点击跳转、拖文件到固定项直接移动。
 - 支持 `Ctrl/Shift` 多选、`Ctrl+A` 全选、`Ctrl+C/X/V` 复制/剪切/粘贴（可跨池）、框选、拖拽移动、右键菜单。
 - `Delete` 普通删除进入回收站且无需重新认证；`Shift+Delete` 永久删除/清空回收站需要 `file.purge` 票据。
-- 剪切/移动完成后直接清理源路径，不进入回收站。
+- 剪切/移动完成后源路径进入回收站（不再永久删除，避免绕过 `file.purge` 二次认证）。
 - `Ctrl+Z` 撤销上传、新建文件夹、重命名、普通删除、回收站恢复、复制/剪切/移动（永久删除不可撤销）。
 
 ### 用户与权限
