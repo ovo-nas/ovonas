@@ -101,6 +101,12 @@ cargo test --workspace --all-targets
 
 新增高危操作时，先更新 `ovonas.md` §21.1 的操作清单与 ADR-0002 的适用范围。
 
+## 多仓库提交与推送顺序
+
+根仓库的 submodule 指针必须指向已推送的子仓库 commit，否则 GitHub 递归检出会失败。
+跨仓库契约变更按以下顺序推送：`ovonas-common` → `ovonas-rpc`/`ovonas-storage` → `ovonas-helper`/`ovonas-core`/`ovonas-cli` → `ovonas-web` → 根仓库 `ovonas`。
+子仓库的独立 CI 会从默认分支检出依赖仓库，因此更不要先推送引用新契约的仓库再推依赖仓库。
+
 ## 文档
 
 - 当前实现口径以根 `README.md` 与 `docs/architecture.md` 为准。
