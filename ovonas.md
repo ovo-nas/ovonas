@@ -441,7 +441,7 @@ ovoNAS Core 不依赖容器运行时。
 - 每个用户第一次访问时由 root Helper 自动分配并原子写入 `/etc/subuid`、`/etc/subgid` 的 65536 从属 ID 区间（保留已有条目、检测重叠、拒绝符号链接）。
 - 删除 ovoNAS 用户前 Helper 清理该用户的用户态容器并删除该 UID 的运行时状态，避免 UID 复用继承旧容器。
 - Helper systemd 需允许 setuid `newuidmap/newgidmap`（`NoNewPrivileges=no`）及 `seccomp sethostname setdomainname` 系统调用；不再把 Core 用户加入 docker 组，也不向任何进程开放 Docker/Podman socket。
-- 应用商店 Compose 自动部署/更新/卸载仍为后续里程碑；当前接口明确返回 `app.install_unsupported`。
+- 应用商店已通过本地 Catalog 安全 Compose 子集支持安装/更新/卸载（ADR-0024）；Git 多仓库拉取、GPG commit 验签、变量展开与本地 Override 仍是后续能力。
 
 ## 7.4 应用安全
 
