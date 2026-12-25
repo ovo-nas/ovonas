@@ -61,14 +61,14 @@
 | 网络与运行时设置 | ✅ | Podman 网络列表/创建/删除；加速源（Docker Hub 官方默认源常驻、registries.conf、拖拽排序、恢复默认）、代理（含密码保存不回显）、启用/停用服务、开机自动启动托管容器；**存储位置选择**（系统默认 / 已挂载存储空间，自动迁移容器与镜像数据） |
 | 应用商店 | 🟡 | 本地 Compose Catalog 浏览与风险预审；**安装/更新/卸载接口尚未开放** |
 | Podman 自动安装 | 🟡 | 不自动安装；依赖检查提示 `podman` / `uidmap` / `crun` / `podman-compose`，由宿主机包管理器安装 |
-| 日志归档设置 | 🟡 | 设置弹窗与本地持久化已提供；后台自动归档任务尚未执行 |
+| 审计日志归档 | ✅ | 策略持久化到 SQLite；按体积/时间自动归档或手动立即归档，导出 JSONL 到服务端备份目录并保留份数；追加式 JSONL 日志不截断 |
 | 系统更新 / 备份分发 / 本地 CA 与证书轮换 | ⏳ | 后续计划；管理面已内置 TLS，本地 CA/证书自动轮换待补 |
 
 ### 已知边界
 
 - **用户态 Podman 边界**：只管理当前登录用户映射 Linux 账号下的 rootless Podman 命名空间（该命名空间内所有容器均可管理）；支持创建/拉取/Compose/网络/镜像/加速源/代理；不提供 exec、任意 Podman 参数或 `--privileged`；不自动安装 Podman。
 - **应用部署未启用**：`POST /apps/{id}/install` 仍返回 `app.install_unsupported`，Compose 自动部署/更新/卸载留待后续。
-- **日志自动归档**：归档设置保存在浏览器本地，不会自动移动或删除日志；清空日志会同时写入一条 `audit.clear` 记录。
+- **审计日志归档**：归档的是 SQLite 可查询审计表，导出到服务端固定的 `<database.backup_dir>/audit/`；追加式 JSONL 留痕文件保持只追加，不移动/截断。清空日志会同时写入一条 `audit.clear` 记录。
 - **WebDAV LOCK**：当前为进程内锁，不能跨重启持久化；PROPPATCH 死属性已持久化到 SQLite。
 - **NFS**：使用 `sec=sys`（客户端 UID 映射）；`allowed_users/groups` 不参与 NFS 导出过滤，`nfs_clients` 应显式收紧。
 - **Btrfs**：支持多盘、Data/Metadata profile 与在线添加空闲磁盘扩容；RAID5/6 禁用；设备移除/Balance/替换尚未开放。
@@ -203,7 +203,7 @@ sudo systemctl status ovonas-core ovonas-helper.socket
 
 ### 审计与设置
 
-- 审计日志双写 SQLite + JSONL，查询支持结果/类别过滤、分页、总数与详情展开；清空需要管理员二次认证。
+- 审计日志双写 SQLite + JSONL，查询支持结果/类别过滤、分页、总数与详情展开；清空与归档策略修改/立即归档需要管理员二次认证。
 - 设置页采用与文件管理一致的全宽工作区 + 内部分类栏：**关于 / 日志 / 用户 / 存储**。
 - 依赖检查只做只读探测，明确列出缺失项与建议安装命令，不自动执行包管理器（容器能力探测 Podman / podman-compose / setpriv）。
 - 容器管理采用用户态 Podman：按当前登录用户映射的 Linux 账号以 rootless 身份运行，Helper 通过固定白名单模板与 `setpriv --init-groups` 执行；容器/镜像变更需二次认证票据。
@@ -274,7 +274,7 @@ make dev-ui      # 一键启动本机体验实例
 - [x] 用户态 Podman Runtime：容器/镜像管理、启停重启删除、日志、按用户 rootless 隔离与票据校验
 - [x] Compose 项目管理（podman-compose：新建/启动/停止/重启/删除）
 - [ ] 应用商店 Catalog 一键部署/更新/卸载（当前仍返回未开放）
-- [ ] 日志自动归档后台任务（当前仅保存归档配置）
+- [x] 审计日志归档：SQLite 策略、后台周期检查、手动立即归档、JSONL 导出与保留份数
 - [x] Core 内置 HTTPS 管理面（`[server.tls]`）；后续：本地 CA 与证书轮换
 - [ ] Btrfs 设备移除、替换与 Balance
 - [ ] 完整备份/恢复与发布物签名分发

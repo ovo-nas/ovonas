@@ -86,7 +86,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 | 回收站 | `GET /storage/pools/{id}/trash`、`POST /pools/{id}/trash/restore`、`DELETE /pools/{id}/trash` |
 | 共享 | `/shares`、`/shares/{id}` |
 | 任务 | `GET /tasks`、`/tasks/{id}`、`/tasks/{id}/events`（SSE）、`POST /tasks/{id}/cancel` |
-| 审计 | `GET /audit`、`/audit/events`（limit/offset/outcome/module，返回 total）、`POST /audit/clear` |
+| 审计 | `GET /audit`、`/audit/events`（limit/offset/outcome/module，返回 total）、`POST /audit/clear`、`GET/PUT /audit/archive/policy`、`GET /audit/archive/archives`、`POST /audit/archive/run` |
 | 应用/运行时 | `/apps`、`/apps/{id}`、`/apps/{id}/install`（返回未开放）；`/runtime`（当前用户的 rootless Podman）、`/runtime/containers`、`/runtime/containers/{id}/logs`、`/runtime/containers/{id}/{start,stop,restart,remove}`、`/runtime/images`、`/runtime/images/{id}/remove`、`/runtime/install`（返回未支持） |
 | 设置 | `/settings` |
 
@@ -171,7 +171,7 @@ queued ──▶ running ──▶ succeeded
 
 - 设备标识只接受 `/dev/disk/by-id/...` / `by-partuuid` / `by-uuid` 稳定路径；`/dev/sdX` 只能展示不能作为授权目标。
 - 系统盘保护：根、`/boot`、`/efi`、swap、内核 `root=`、`fstab`、LVM/LUKS/DM 依赖链独立判定；软/硬锁。
-- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`chpasswd`（无参数，stdin 传入，密码零化）、`useradd`/`usermod`/`userdel`/`groupadd`/`groupmod`/`groupdel`（严格固定模板，拒绝 `-r`/shell/任意参数）、`exportfs`、`podman`（仅固定版本/rootless 探针/镜像/日志/启停重启删除/rmi 模板）、`podman-compose`（仅 `--version`）、`sfdisk`、内部 `ovonas-zerofill`。
+- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`chpasswd`（无参数，stdin 传入，密码零化）、`useradd`/`usermod`/`userdel`/`groupadd`/`groupmod`/`groupdel`（严格固定模板，拒绝 `-r`/shell/任意参数）、`exportfs`、`podman`（仅固定版本/rootless 探针/镜像/日志/启停重启删除/rmi 模板）、`podman-compose`（仅 `--version` 与固定 `-p <项目> -f compose.yaml <up -d|start|stop|restart|down>` 模板）、`sfdisk`、内部 `ovonas-zerofill`。
 - Btrfs 多设备 UUID 解析：同时扫描 `/dev/disk/by-uuid` 与 `/sys/fs/btrfs/<uuid>/devices/<kernel>`，保证任意成员作为挂载源都能匹配。
 - 池根目录属主：创建/导入成功后按任务发起者宿主 UID/GID 设置挂载点属主（0750）。
 - 销毁/删除：销毁任务成功后在任务执行器中删除池记录并清理关联告警；`DELETE /storage/pools/{id}` 仍保留为仅删记录接口。
@@ -213,7 +213,7 @@ queued ──▶ running ──▶ succeeded
 - 存储详情页：Btrfs 已挂载池显示「在线扩容」；弹窗只列出空闲整盘，提交后经重新认证与票据启动任务并在右下角显示进度。
 - 容器管理页：显示 Podman 用户态状态/映射用户/存储路径；容器表支持日志抽屉与启动/停止/重启/删除（带二次认证），镜像表支持删除；外部容器只读展示。
 - 容器管理页（`pages/containers/`）：内部分类「概览 / 容器 / Compose / 本地镜像 / 镜像仓库 / 网络」；概览健康卡与 CPU/内存/网络趋势图；容器卡片（统计/搜索/日志/启停重启删除/添加容器）；Compose 项目卡与新建；本地镜像与镜像仓库（分页/下载/拉取）；网络与加速源/代理设置弹窗与存储空间选择弹窗。
-- 设置页：`SettingsShell` 内部分类；关于（系统信息/服务/依赖）、日志（筛选/分页/清空/归档设置弹窗）、用户、存储；子页嵌入时隐藏重复 PageHeader。
+- 设置页：`SettingsShell` 内部分类；关于（系统信息/服务/依赖）、日志（筛选/分页/清空/服务端归档策略与立即归档弹窗）、用户、存储；子页嵌入时隐藏重复 PageHeader。
 
 ## 9. 部署
 
@@ -226,12 +226,11 @@ queued ──▶ running ──▶ succeeded
 
 ## 10. 当前已实现边界与后续
 
-已实现且动态验证：设置引导、认证/RBAC、存储池全流程（含 Btrfs 多盘、删除合并、离线自动卸载告警）、文件管理全套交互与回收站、后台任务、SMB/NFS/WebDAV/FTP(S)、审计日志浏览器/清空、设置拆分子页、依赖只读探测、用户态 Podman 运行时探测、当前用户容器/镜像管理（启停重启删除/日志/镜像删除）及票据链。
+已实现且动态验证：设置引导、认证/RBAC、存储池全流程（含 Btrfs 多盘、删除合并、离线自动卸载告警）、文件管理全套交互与回收站、后台任务、SMB/NFS/WebDAV/FTP(S)、审计日志浏览器/清空/归档、设置拆分子页、依赖只读探测、用户态 Podman 运行时探测、当前用户容器/镜像管理（启停重启删除/日志/镜像删除）及票据链。
 
 尚未实现/已知限制：
 
 - 应用商店安装/更新/卸载接口返回未支持（Compose 自动部署待补）；Podman 不自动安装；容器管理仅覆盖当前登录用户的 rootless 命名空间，不提供 exec 或任意 Podman 参数。
-- 日志归档设置目前仅浏览器本地保存，未执行后台自动归档。
 - WebDAV LOCK 为进程内 FakeLs，不跨进程/重启持久化。
 - Btrfs 设备移除/替换/Balance 未开放；RAID5/6 禁用。
 - Core 管理面已内置 HTTPS（`[server.tls]`）；本地 CA/证书轮换仍待补。
