@@ -205,7 +205,7 @@ queued ──▶ running ──▶ succeeded
 ## 8. 前端结构
 
 - 技术栈：React 19 + TypeScript + Vite 7 + TanStack Query 5，无 UI 组件库。
-- 路由：hash 路由，`#/dashboard`、`#/files`、`#/recycle`、`#/shares`、`#/containers`（旧 `#/docker` 兼容）、`#/store`、`#/settings/{about,logs,users,storage}`、`#/settings/storage/{poolId,new}`；旧 `#/storage`、`#/users` 兼容解析到设置子页。
+- 路由：hash 路由，`#/dashboard`、`#/files`、`#/recycle`、`#/shares`、`#/containers`（旧 `#/docker` 兼容）、`#/store`、`#/settings/{about,system,logs,users,storage}`、`#/settings/storage/{poolId,new}`；旧 `#/storage`、`#/users` 兼容解析到设置子页。
 - 设计语言：全宽内容工作区（`content--wide`）、左侧内部位置/分类栏、卡片分区、紧凑表格、无渐变/无重阴影；深色模式跟随系统并可手动切换。
 - 全局 Provider：`ReauthProvider`（二次认证弹窗/票据）、`UndoProvider`（右下角撤销栈、2 秒读条自动隐藏）、`TaskTipsProvider`（右下角任务提示，刷新后从 Core 恢复未完成任务）。
 - 主要组件：`Select`（自定义下拉）、`ContextMenu`（右键菜单）、`TaskProgress`（完整/紧凑）、`Notice`（右下角操作提示）、`FileWorkspace`（位置栏 + 固定文件夹 + 内容区）。
@@ -213,7 +213,7 @@ queued ──▶ running ──▶ succeeded
 - 存储详情页：Btrfs 已挂载池显示「在线扩容」；弹窗只列出空闲整盘，提交后经重新认证与票据启动任务并在右下角显示进度。
 - 容器管理页：显示 Podman 用户态状态/映射用户/存储路径；容器表支持日志抽屉与启动/停止/重启/删除（带二次认证），镜像表支持删除；外部容器只读展示。
 - 容器管理页（`pages/containers/`）：内部分类「概览 / 容器 / Compose / 本地镜像 / 镜像仓库 / 网络」；概览健康卡与 CPU/内存/网络趋势图；容器卡片（统计/搜索/日志/启停重启删除/添加容器）；Compose 项目卡与新建；本地镜像与镜像仓库（分页/下载/拉取）；网络与加速源/代理设置弹窗与存储空间选择弹窗。
-- 设置页：`SettingsShell` 内部分类；关于（系统信息/服务/依赖）、日志（筛选/分页/清空/服务端归档策略与立即归档弹窗）、用户、存储；子页嵌入时隐藏重复 PageHeader。
+- 设置页：`SettingsShell` 内部分类；关于（系统信息/服务/依赖）、系统（基础设置写回、网络接口、systemd 服务状态）、日志（筛选/分页/清空/服务端归档策略与立即归档弹窗）、用户、存储；子页嵌入时隐藏重复 PageHeader。
 
 ## 9. 部署
 
