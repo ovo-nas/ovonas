@@ -59,7 +59,7 @@
 | Compose 项目 | ✅ | 项目管理、新建 compose.yaml 并启动、启动/停止/重启/删除，使用 podman-compose 在用户态目录执行 |
 | 本地镜像 / 镜像仓库 | ✅ | 本地镜像列表/删除/运行容器/拉取；Docker Hub 公共镜像搜索、下载统计、分页、拉取；配置 1ms 加速源时自动使用其搜索接口获取列表 |
 | 网络与运行时设置 | ✅ | Podman 网络列表/创建/删除；加速源（Docker Hub 官方默认源常驻、registries.conf、拖拽排序、恢复默认）、代理（含密码保存不回显）、启用/停用服务、开机自动启动托管容器；**存储位置选择**（系统默认 / 已挂载存储空间，自动迁移容器与镜像数据） |
-| 应用商店 | 🟡 | 本地 Compose Catalog 浏览与风险预审；**安装/更新/卸载接口尚未开放** |
+| 应用商店 | ✅ | 本地 Compose Catalog 浏览、风险预审；安全子集内安装/更新/卸载（后台任务 + 票据绑定 Compose SHA-256） |
 | Podman 自动安装 | 🟡 | 不自动安装；依赖检查提示 `podman` / `uidmap` / `crun` / `podman-compose`，由宿主机包管理器安装 |
 | 审计日志归档 | ✅ | 策略持久化到 SQLite；按体积/时间自动归档或手动立即归档，导出 JSONL 到服务端备份目录并保留份数；追加式 JSONL 日志不截断 |
 | 系统更新 / 备份分发 / 本地 CA 与证书轮换 | ⏳ | 后续计划；管理面已内置 TLS，本地 CA/证书自动轮换待补 |
@@ -67,7 +67,7 @@
 ### 已知边界
 
 - **用户态 Podman 边界**：只管理当前登录用户映射 Linux 账号下的 rootless Podman 命名空间（该命名空间内所有容器均可管理）；支持创建/拉取/Compose/网络/镜像/加速源/代理；不提供 exec、任意 Podman 参数或 `--privileged`；不自动安装 Podman。
-- **应用部署未启用**：`POST /apps/{id}/install` 仍返回 `app.install_unsupported`，Compose 自动部署/更新/卸载留待后续。
+- **应用商店边界**：只读取管理员预置的本地 Catalog，校验 Compose 安全子集（禁止特权、host 网络/PID、cap_add、devices、bind mount、build/env_file、变量占位）；不支持 Git 拉取、GPG 验签、变量展开/.env/Override 合并；安装失败不会留下已安装记录。
 - **审计日志归档**：归档的是 SQLite 可查询审计表，导出到服务端固定的 `<database.backup_dir>/audit/`；追加式 JSONL 留痕文件保持只追加，不移动/截断。清空日志会同时写入一条 `audit.clear` 记录。
 - **WebDAV LOCK**：当前为进程内锁，不能跨重启持久化；PROPPATCH 死属性已持久化到 SQLite。
 - **NFS**：使用 `sec=sys`（客户端 UID 映射）；`allowed_users/groups` 不参与 NFS 导出过滤，`nfs_clients` 应显式收紧。
@@ -91,7 +91,7 @@ ovonas-core  ──非 root（nas）──
              │  Unix socket 0600，SO_PEERCRED，长度前缀帧
              ▼
 ovonas-helper ──root──
-      ├─ 白名单 RPC（71 个方法，禁止任意 Shell）
+      ├─ 白名单 RPC（74 个方法，禁止任意 Shell）
       ├─ 存储安全复检 / 命令白名单执行
       ├─ openat + *at 文件访问（切换目标 UID/GID）
       ├─ SMB / NFS 配置生成与服务重载
@@ -273,7 +273,7 @@ make dev-ui      # 一键启动本机体验实例
 
 - [x] 用户态 Podman Runtime：容器/镜像管理、启停重启删除、日志、按用户 rootless 隔离与票据校验
 - [x] Compose 项目管理（podman-compose：新建/启动/停止/重启/删除）
-- [ ] 应用商店 Catalog 一键部署/更新/卸载（当前仍返回未开放）
+- [x] 应用商店 Catalog 一键部署/更新/卸载（本地 Catalog + Compose 安全子集 + 票据/任务）
 - [x] 审计日志归档：SQLite 策略、后台周期检查、手动立即归档、JSONL 导出与保留份数
 - [x] Core 内置 HTTPS 管理面（`[server.tls]`）；后续：本地 CA 与证书轮换
 - [ ] Btrfs 设备移除、替换与 Balance

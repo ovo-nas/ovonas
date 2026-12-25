@@ -30,7 +30,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 71 个白名单 RPC            │
+                                               │ - 74 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
                                                │ - SMB/NFS 配置重载           │
@@ -87,7 +87,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 | 共享 | `/shares`、`/shares/{id}` |
 | 任务 | `GET /tasks`、`/tasks/{id}`、`/tasks/{id}/events`（SSE）、`POST /tasks/{id}/cancel` |
 | 审计 | `GET /audit`、`/audit/events`（limit/offset/outcome/module，返回 total）、`POST /audit/clear`、`GET/PUT /audit/archive/policy`、`GET /audit/archive/archives`、`POST /audit/archive/run` |
-| 应用/运行时 | `/apps`、`/apps/{id}`、`/apps/{id}/install`（返回未开放）；`/runtime`（当前用户的 rootless Podman）、`/runtime/containers`、`/runtime/containers/{id}/logs`、`/runtime/containers/{id}/{start,stop,restart,remove}`、`/runtime/images`、`/runtime/images/{id}/remove`、`/runtime/install`（返回未支持） |
+| 应用/运行时 | `/apps`、`/apps/{id}`、`/apps/{id}/{install,update,uninstall}`（任务 + 票据）；`/runtime`（当前用户的 rootless Podman）、`/runtime/containers`、`/runtime/containers/{id}/logs`、`/runtime/containers/{id}/{start,stop,restart,remove}`、`/runtime/images`、`/runtime/images/{id}/remove`、`/runtime/install`（返回未支持） |
 | 设置 | `/settings` |
 
 ### 4.3 认证与一次票据
@@ -132,7 +132,7 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（71 个）
+### 5.2 RPC 白名单（74 个）
 
 | 类别 | 方法 |
 |---|---|
@@ -165,7 +165,7 @@ queued ──▶ running ──▶ succeeded
 - **偏好设置**：`RuntimeSettings` 在 `<state_dir>/prefs/<uid>.json`（root 0600）保存加速源、代理（密码不回显，`has_password`）、`service_enabled`、`auto_start`、所选存储池与挂载根路径；加速源写入用户态 `.config/ovonas/registries.conf` 并以 `CONTAINERS_REGISTRIES_CONF` 注入（始终显式包含 `docker.io` 官方默认源，自定义加速源作为优先 mirror，失败后回退到默认源）；代理通过 `HTTP_PROXY/HTTPS_PROXY/NO_PROXY` 注入。停用服务会 `podman stop --all --time 2` 并阻止创建/启动/拉取/Compose up；`runtime_autostart` 在 Core 启动后启动带 `ovonas.autostart=true` 的容器。
 - **存储位置**：`GET /runtime/preferences` 返回 `storage_pool_id` 与实际 `storage_path`；`PUT /runtime/preferences/storage` 选择已挂载存储池或 `null`（系统默认），票据摘要绑定存储池 ID。Core 从存储池记录解析挂载点并验证在线；Helper 独立验证挂载点、写入池内 `.ovonas/runtime/<uid>`、为池根目录补最小执行位并写入用户态 `.config/containers/storage.conf`（driver 保持 vfs/overlay）。切换时停止全部容器并等待停止，通过白名单用户态 `cp -a -- <旧目录> <新目录>` 迁移容器/镜像数据，目标已有数据时拒绝覆盖，成功后清理旧副本。`.ovonas` 为池根内部目录，文件列表跳过，文件操作/WebDAV/FTP 对 `.ovonas` 及其子路径返回 forbidden，且禁止在池根新建同名目录。
 - **变更票据**：`container.create/start/stop/restart/remove`、`image.pull/remove`、`compose.manage`、`network.manage`、`runtime.settings` 均绑定动作/目标/摘要；Helper 先枚举当前用户态对象、校验状态与票据字段，再消费票据执行固定模板并写审计；容器启停超时 75s，拉取/创建/Compose 长操作 900s。用户态命名空间内的全部容器均可管理（不再限制 `ovonas.managed` 标签，标签用于标识托管/自动启动）。
-- **清理与边界**：删除 Linux 用户前 Helper 枚举并用 `podman rm --force` 清理该用户托管/全部用户态容器并删除该 UID 的状态目录，避免 UID 复用继承旧容器；不做 exec、任意 Podman 参数或 `--privileged`。应用商店 Compose 部署仍未启用（返回 `app.install_unsupported`）。
+- **清理与边界**：删除 Linux 用户前 Helper 枚举并用 `podman rm --force` 清理该用户托管/全部用户态容器并删除该 UID 的状态目录，避免 UID 复用继承旧容器；不做 exec、任意 Podman 参数或 `--privileged`。应用商店部署使用本地 Catalog 与 Compose 安全子集（`ovonas_common::app`），Helper 独立复算 Compose SHA-256 与票据并复用固定 `podman-compose` 模板；安装失败不写 `installed_apps`，卸载只删应用项目目录与记录，保留命名卷数据。
 
 ### 5.4 存储安全模型
 
@@ -230,7 +230,7 @@ queued ──▶ running ──▶ succeeded
 
 尚未实现/已知限制：
 
-- 应用商店安装/更新/卸载接口返回未支持（Compose 自动部署待补）；Podman 不自动安装；容器管理仅覆盖当前登录用户的 rootless 命名空间，不提供 exec 或任意 Podman 参数。
+- 应用商店仅支持本地 Catalog 的安全 Compose 子集（禁止特权/host 网络/设备/bind mount/变量占位）；不支持 Git 拉取、GPG 验签、变量展开与本地 Override 三方合并。Podman 不自动安装；容器管理仅覆盖当前登录用户的 rootless 命名空间，不提供 exec 或任意 Podman 参数。
 - WebDAV LOCK 为进程内 FakeLs，不跨进程/重启持久化。
 - Btrfs 设备移除/替换/Balance 未开放；RAID5/6 禁用。
 - Core 管理面已内置 HTTPS（`[server.tls]`）；本地 CA/证书轮换仍待补。
