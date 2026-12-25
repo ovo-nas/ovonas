@@ -389,3 +389,20 @@
 5. **FIFO 阻塞与下载流空转**：`read_open` 先用 `fstatat(AT_SYMLINK_NOFOLLOW)` 确认普通文件，再以 `O_NONBLOCK|O_NOFOLLOW` 打开并用 `fstat` 校验类型与 `dev/ino`；新增 FIFO 拒绝测试。Core 下载流在 `chunk.eof` 或空分块且未达声明大小时关闭 Helper 读会话并返回错误，不再同一 offset 空转。
 
 验证：`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 通过；新增/更新 Compose/存储符号链接清理、FIFO 打开、登录限流洪泛、RPC 方法数量测试。
+
+---
+
+## 22. 2026-12-26 Helper 清理与凭据边界加固
+
+根据第二轮 Helper 隔离审查继续加固：
+
+1. **递归清理拒绝嵌套挂载点**：`runtime.rs` 与 `files.rs` 的递归删除在进入目录项前比较 `st_dev` 与 `statx(STATX_MNT_ID)` 挂载 ID；遇到 rbind/FUSE 等挂载点立即拒绝，不再先删除挂载源内容再在 `rmdir` 时才报 EBUSY。
+2. **旧存储清理校验池挂载**：`update_storage` 迁移成功后仅当旧池根仍是当前挂载点才清理旧容器存储目录（默认目录不受影响）；`remove_runtime_relative` 与 `remove_storage_path_no_follow` 逐级检查不跨越挂载点，并用 `paths::open_dir_nofollow_optional` 防止 base 中间组件符号链接；`ensure_storage_pool_root` 同样从 `/` 逐级校验。
+3. **文件操作凭据顺序一致**：`read_open`、`write_open`、`rename`、`trash` 在打开根路径前切换到目标 fsuid/fsgid/附加组，避免 root 解析中间目录绕过 0700 权限边界；`trash` 准备回收站目录时再临时恢复 root，之后重新切换。
+4. **损坏偏好不阻塞用户删除**：`remove_user_state` 读取偏好文件失败时告警并跳过池内清理，继续清理本地 state/run 目录与常规偏好文件，避免损坏文件导致删除用户永久失败。
+5. **上传临时文件不泄漏**：`write_open` 在会话配额检查失败时删除已创建的 `.ovonas-upload-*` 临时文件；增加 16 个会话上限回归测试。
+6. **迁移等待更保守**：`update_storage` 等待容器停止阶段遇到 `podman ps` 失败继续重试，超时后中止迁移并报错，不再把列表失败当作“全部已停止”继续复制。
+7. **批量永久删除回滚不覆盖**：`purge_batch` 暂存回滚使用 `RENAME_NOREPLACE`，若原路径在窗口期出现新文件则保留新文件并记录告警。
+8. **符号链接错误码**：`files.rs::map_io` 将 `ELOOP` 映射为 `file.path_invalid`。
+
+验证：`cargo test -p ovonas-helper`（85+9+22 测试通过）、`cargo clippy -p ovonas-helper --all-targets -- -D warnings` 通过；新增 `mount_id_matches_for_fd_and_child_entry`、`remove_user_state_survives_corrupt_prefs_and_cleans_local_dirs`、`write_open_limit_does_not_leak_temporary_file`。
