@@ -173,7 +173,7 @@ queued ──▶ running ──▶ succeeded
 - 系统盘保护：根、`/boot`、`/efi`、swap、内核 `root=`、`fstab`、LVM/LUKS/DM 依赖链独立判定；软/硬锁。
 - 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`chpasswd`（无参数，stdin 传入，密码零化）、`useradd`/`usermod`/`userdel`/`groupadd`/`groupmod`/`groupdel`（严格固定模板，拒绝 `-r`/shell/任意参数）、`exportfs`、`podman`（仅固定版本/rootless 探针/镜像/日志/启停重启删除/rmi 模板）、`podman-compose`（仅 `--version` 与固定 `-p <项目> -f compose.yaml <up -d|start|stop|restart|down>` 模板）、`sfdisk`、内部 `ovonas-zerofill`。
 - Btrfs 多设备 UUID 解析：同时扫描 `/dev/disk/by-uuid` 与 `/sys/fs/btrfs/<uuid>/devices/<kernel>`，保证任意成员作为挂载源都能匹配。
-- 池根目录属主：创建/导入成功后按任务发起者宿主 UID/GID 设置挂载点属主（0750）。
+- 池根目录属主：创建/导入成功后按任务发起者宿主 UID/GID 设置挂载点属主；权限为 `1777`（sticky），让所有映射用户可浏览顶层文件夹并创建自己的顶层条目，同时不能删除/改名他人条目。
 - 销毁/删除：销毁任务成功后在任务执行器中删除池记录并清理关联告警；`DELETE /storage/pools/{id}` 仍保留为仅删记录接口。
 - Btrfs 在线扩容：`POST /storage/pools/{id}/expand`（Administrator + `storage.btrfs.device_add` 票据）选择空闲整盘；Core 预检池状态/实际挂载状态/成员占用/系统盘锁定/是否已有文件系统签名；未挂载会直接 409 并同步状态为 unmounted；任务经 Helper 校验挂载 UUID 与 Btrfs 类型、目标设备是干净整盘且无分区/文件系统/挂载，再执行 `btrfs device add <device> <mount_path>`；成功后任务执行器向 `pool_members` 追加成员，后续容量与成员列表刷新可见。
 - 开机自动挂载：Core 启动时仅对上次状态为 `online` 且全部成员盘在线的池调用 Helper `storage_auto_mount`（内部无票据操作，路径策略 + 挂载身份/文件系统类型校验 + 同步执行审计；已挂载且 UUID/类型匹配时幂等跳过 `mount`）。用户主动卸载的池、成员缺失或缺失恢复后的池不自动挂载。
