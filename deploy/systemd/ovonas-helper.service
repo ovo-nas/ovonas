@@ -29,7 +29,7 @@ Group=root
 # Helper 本身已是 root，这项标志不能提供额外特权提升防护，只会破坏 rootless Podman。
 NoNewPrivileges=no
 # 注意：不能设置 PrivateTmp=yes —— systemd 会因此创建私有 mount namespace，
-# Helper 执行的 mount 只在该命名空间可见，宿主机、Core、SMB/NFS 都看不到池。
+# Helper 执行的 mount 只在该命名空间可见，宿主机、Core、SMB 都看不到池。
 # Helper 的职责要求它共享宿主机的挂载命名空间。
 PrivateTmp=no
 ProtectSystem=no
@@ -60,7 +60,7 @@ SystemCallErrorNumber=EPERM
 
 # 注意：默认模式不要设置 ReadWritePaths=（以及 ProtectSystem=strict / PrivateTmp=yes）。
 # 任何 ReadWritePaths/ProtectSystem 都会让 systemd 为服务创建私有 mount namespace，
-# Helper 执行的 mount 只能在私有命名空间看到，宿主机、Core、SMB/NFS 都看不到池。
+# Helper 执行的 mount 只能在私有命名空间看到，宿主机、Core、SMB 都看不到池。
 # 默认 ProtectSystem=no 时 Helper 以 root 直接写审计日志与 socket，无需该指令。
 LimitNOFILE=65536
 TasksMax=4096

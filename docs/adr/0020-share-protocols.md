@@ -1,6 +1,7 @@
 # ADR-0020：文件共享协议（SMB / WebDAV / FTP）
 
 - 状态（Status）：accepted
+- 备注：2026-12-27 文件共享精简为 SMB / WebDAV / FTP 三协议开关，NFS 支持已移除（迁移 0015）。
 - 日期（Date）：2026-12-12
 - 相关：`ovonas.md` §6；ADR-0003、ADR-0019
 

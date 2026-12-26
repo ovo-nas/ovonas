@@ -136,12 +136,6 @@ smb_workgroup = "WORKGROUP"
 smb_config_dir = "/etc/samba/ovonas.d"
 smb_include_file = "ovonas-shares.conf"
 
-# NFS 由宿主机 nfs-kernel-server 提供：Core 生成 exports 片段，
-# Helper 写文件并执行 `exportfs -ra`。
-nfs_enabled = false
-nfs_exports_dir = "/etc/exports.d"
-nfs_exports_file = "ovonas.exports"
-
 # ---------------------------------------------------------------------------
 # [apps] 应用目录（§7 / §8）
 # ---------------------------------------------------------------------------

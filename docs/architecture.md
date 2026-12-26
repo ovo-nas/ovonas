@@ -30,10 +30,10 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 77 个白名单 RPC            │
+                                               │ - 76 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
-                                               │ - SMB/NFS 配置重载           │
+                                               │ - SMB 配置重载               │
                                                │ - PAM 校验 + HMAC 票据       │
                                                │ - 审计日志 (JSONL/SQLite)    │
                                                └─────────────────────────────┘
@@ -65,7 +65,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
 - `storage/`：`pools`/`pool_members` 仓储、计划编排、池任务载荷。
 - `storage_monitor/`：Core 启动时先对上次为 `online` 且成员盘齐全的池调用 Helper `StorageAutoMount` 自动挂载（成员缺失/用户主动卸载的不自动挂）；随后每 5 秒只读探测设备，成员盘缺失自动调用 Helper `StorageAutoUnmount`，更新池状态与告警表，并在实际未挂载时校正陈旧状态。
 - `file_access.rs`：统一文件 RPC 客户端（Core 只流过数据/分块）。
-- `shares.rs`、`smb.rs`、`nfs.rs`、`webdav.rs`、`ftp.rs`：共享配置与内置协议服务。
+- `shares.rs`、`share_runtime.rs`、`smb.rs`、`webdav.rs`、`ftp.rs`：三协议开关、自动暴露在线存储池与内置协议服务。
 - `audit.rs`：Core SQLite + JSONL 双写；JSONL 文件 `0620 root:nas` + `chattr +a` 只追加，清空操作只删除可查询 SQLite 表、不截断文件。
 - `settings.rs`：白名单配置校验与写回（生产由 Helper 落盘）。
 - `identity_sync.rs`：启动时强制对账用户 ↔ 宿主机 UID/GID 映射；通过 Helper `chpasswd` 同步 Linux 密码。
@@ -132,7 +132,7 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（77 个）
+### 5.2 RPC 白名单（76 个）
 
 - 网络配置：`network_configure`（绑定完整配置摘要的 `network.manage` 票据，Helper 重新校验并快照受管文件）、`network_confirm`、`network_rollback`。`GET /api/v1/network` 返回接口状态/速率/双工/MTU、IPv4/IPv6 地址、全部网关、DNS 加密状态与可编辑配置；`PUT /api/v1/network/config` 写入 `00-ovonas-<iface>.network`、`50-ovonas.conf`、`90-ovonas-network-performance.conf` 与 `/etc/ovonas/network.json`，120 秒内未确认自动恢复快照并重载 networkd/resolved/sysctl。DoH 模式由 Helper 将 resolved 上游指向 `127.0.0.1:5353`，Core 轮询配置热启停固定提供方（Cloudflare/Google/Quad9）的 HTTPS DNS 代理。
 
@@ -142,7 +142,7 @@ queued ──▶ running ──▶ succeeded
 | 基础 | `ping`、`get_system_info`、`get_system_metrics`、`get_network_info`、`get_service_status`、`check_dependencies` |
 | 认证/票据 | `verify_password`、`consume_ticket` |
 | 身份/认证 | `identity_put`、`identity_remove`、`identity_list`、`user_authenticate`、`user_set_password`、`linux_user_ensure`、`linux_user_sync`、`linux_user_delete`、`linux_user_next_ids`、`setup_token_verify` |
-| 共享/配置 | `smb_apply`、`nfs_apply`、`smb_set_password`、`config_patch` |
+| 共享/配置 | `smb_apply`、`smb_set_password`、`config_patch` |
 | 运行时 | `get_runtime_status`、`runtime_list_containers`、`runtime_container_create`、`runtime_container_logs`、`runtime_container_action`、`runtime_list_images`、`runtime_image_pull`、`runtime_image_remove`、`runtime_compose_list`、`runtime_compose_action`、`runtime_network_list`、`runtime_network_action`、`runtime_preferences_get`、`runtime_preferences_set_mirrors`、`runtime_preferences_set_proxy`、`runtime_preferences_set_service`、`runtime_preferences_set_storage`、`runtime_autostart` |
 | 存储 | `storage_list_devices`、`storage_create_pool`、`storage_import_pool`、`storage_mount`、`storage_unmount`、`storage_auto_unmount`、`storage_auto_mount`、`storage_scrub`、`storage_btrfs_device_add`、`storage_destroy_pool`、`storage_wipe_device`、`storage_disk_partition` |
 | 文件 | `file_list`、`file_stat`、`file_mkdir`、`file_delete`、`file_trash`、`file_trash_list`、`file_trash_restore`、`file_trash_purge`、`file_trash_empty`、`file_purge`、`file_purge_batch`、`file_rename` |
@@ -174,7 +174,7 @@ queued ──▶ running ──▶ succeeded
 
 - 设备标识只接受 `/dev/disk/by-id/...` / `by-partuuid` / `by-uuid` 稳定路径；`/dev/sdX` 只能展示不能作为授权目标。
 - 系统盘保护：根、`/boot`、`/efi`、swap、内核 `root=`、`fstab`、LVM/LUKS/DM 依赖链独立判定；软/硬锁。
-- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`networkctl`（仅 `reload` / `reconfigure <接口>`）、`resolvectl`（仅 `flush-caches`）、`systemctl`（仅 `restart systemd-resolved.service`）、`sysctl`（仅 `-p /etc/sysctl.d/90-ovonas-network-performance.conf`）、`chpasswd`（无参数，stdin 传入，密码零化）、`useradd`/`usermod`/`userdel`/`groupadd`/`groupmod`/`groupdel`（严格固定模板，拒绝 `-r`/shell/任意参数）、`exportfs`、`podman`（仅固定版本/rootless 探针/镜像/日志/启停重启删除/rmi 模板）、`podman-compose`（仅 `--version` 与固定 `-p <项目> -f compose.yaml <up -d|start|stop|restart|down>` 模板）、`sfdisk`、内部 `ovonas-zerofill`。
+- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`networkctl`（仅 `reload` / `reconfigure <接口>`）、`resolvectl`（仅 `flush-caches`）、`systemctl`（仅 `restart systemd-resolved.service`）、`sysctl`（仅 `-p /etc/sysctl.d/90-ovonas-network-performance.conf`）、`chpasswd`（无参数，stdin 传入，密码零化）、`useradd`/`usermod`/`userdel`/`groupadd`/`groupmod`/`groupdel`（严格固定模板，拒绝 `-r`/shell/任意参数）、`podman`（仅固定版本/rootless 探针/镜像/日志/启停重启删除/rmi 模板）、`podman-compose`（仅 `--version` 与固定 `-p <项目> -f compose.yaml <up -d|start|stop|restart|down>` 模板）、`sfdisk`、内部 `ovonas-zerofill`。
 - Btrfs 多设备 UUID 解析：同时扫描 `/dev/disk/by-uuid` 与 `/sys/fs/btrfs/<uuid>/devices/<kernel>`，保证任意成员作为挂载源都能匹配。
 - 池根目录属主：创建/导入成功后按任务发起者宿主 UID/GID 设置挂载点属主；权限为 `1777`（sticky），让所有映射用户可创建自己的顶层条目且不能删除/改名他人条目。
 - 用户目录隔离：`users.uuid` 为稳定用户 UUID（迁移 0012 生成）；Helper 收到 `FileIdentity.user_uuid` 后自动把文件操作限制在 `<pool>/<uuid>/`（首次写入按 0700 创建、属主必须匹配当前 UID），文件管理/WebDAV/FTP 均只看到该用户目录内的内容；回收站按 UID 隔离且元数据保存逻辑路径。
@@ -192,9 +192,9 @@ queued ──▶ running ──▶ succeeded
 | 0003 | `pools`、`pool_members`、任务 cancel 标记 |
 | 0004 | 共享表（SMB/WebDAV/FTP/NFS 共用） |
 | 0012 | 用户稳定 UUID（个人目录隔离） |
-| 0013 | 简化共享：非 NFS 清空共享级 ACL/guest/子路径（个人目录布局） |
-| 0014 | 文件共享四协议开关（`share_protocols`）与首次从 `config.toml` 导入 |
-| 0005 | NFS 共享扩展 |
+| 0013 | 简化共享：清空旧共享级 ACL/guest/子路径（个人目录布局） |
+| 0014 | 文件共享协议开关（`share_protocols`）与首次从 `config.toml` 导入 |
+| 0015 | 移除 NFS，仅保留 SMB / WebDAV / FTP 三协议开关 |
 | 0006 | WebDAV 死属性持久化 |
 | 0007 | `storage_alerts`（池离线告警，FK 级联删除，dismissed_at） |
 | 0008 | `users.is_super_admin`（首个管理员受保护标记 + 唯一索引；旧安装提升最早启用的管理员） |
@@ -204,9 +204,8 @@ queued ──▶ running ──▶ succeeded
 
 ## 7. 共享服务
 
-- **协议开关**：设置 → 文件共享只有 4 个协议开关（SMB / WebDAV / FTP / NFS，持久化在 `share_protocols` 表；首次启动从 `config.toml` 的 `*_enabled` 导入一次）。不再逐条创建共享记录；协议启用后自动暴露所有**在线**存储池（`pools.status = online`）。WebDAV/FTP 由 `share_runtime` 监督任务按开关热启停监听；SMB/NFS 切换时实时调用 Helper 生成/删除配置并重载。NFS 的客户端列表为协议级 `nfs_clients`（必须显式 IP/CIDR，禁止 `*`，默认 `127.0.0.1/32`）。
+- **协议开关**：设置 → 文件共享只有 3 个协议开关（SMB / WebDAV / FTP，持久化在 `share_protocols` 表；首次启动从 `config.toml` 的 `*_enabled` 导入一次）。不再逐条创建共享记录；协议启用后自动暴露所有**在线**存储池（`pools.status = online`）。WebDAV/FTP 由 `share_runtime` 监督任务按开关热启停监听；SMB 切换时实时调用 Helper 生成/删除配置并重载。旧版 NFS 支持已移除（迁移 0015），Helper 启动时一次性删除带 ovoNAS 标记的旧 `/etc/exports.d/ovonas.exports` 并 `exportfs -ra`。
 - **SMB**：Helper 生成 `smb.conf` include 片段（每在线存储池一个共享，工作组成员、`map to guest = Never`、`guest ok = no`、`hide unreadable = yes`），`smbcontrol smbd reload-config` 重载；Samba 以登录用户对应的宿主机身份访问，由个人 UUID 目录（0700）与 Linux 文件权限隔离。生成的配置显式禁用宿主默认 `[homes]`、`[printers]`、`[print$]` 与打印共享；`smbpasswd -a -s`（stdin，密码零化）同步 ovoNAS 用户密码到 Samba。
-- **NFS**：生成 `/etc/exports.d/ovonas.exports` 并 `exportfs -ra`；只使用显式 `nfs_clients`；`sec=sys`。
 - **WebDAV**：Core 进程内 `dav-server` 自定义 `DavFileSystem` → Helper 文件 RPC；URL `/<存储池名>/...` 映射到当前用户的 UUID 目录（`/*` 入口按在线存储池自动提供）；启用 `server.tls` 后自动以 HTTPS 提供（证书缺失/无效拒绝启动明文）；PROPPATCH 死属性按用户与池持久化到 `webdav_properties` 表；删除进入回收站。FTP/FTPS 虚拟根列出在线存储池，`/<存储池名>/...` 映射到个人 UUID 目录，启用 TLS 时强制控制/数据通道 FTPS。
 - **FTP/FTPS**：Core 进程内 `libunftp`，自定义认证（Helper PAM + 限流 + 审计）；流式分块读写；启用 TLS 时强制控制与数据通道。
 
@@ -234,7 +233,7 @@ queued ──▶ running ──▶ succeeded
 
 ## 10. 当前已实现边界与后续
 
-已实现且动态验证：设置引导、认证/RBAC、存储池全流程（含 Btrfs 多盘、删除合并、离线自动卸载告警）、文件管理全套交互与回收站、后台任务、SMB/NFS/WebDAV/FTP(S)、审计日志浏览器/清空/归档、设置拆分子页、依赖只读探测、用户态 Podman 运行时探测、当前用户容器/镜像管理（启停重启删除/日志/镜像删除）及票据链。
+已实现且动态验证：设置引导、认证/RBAC、存储池全流程（含 Btrfs 多盘、删除合并、离线自动卸载告警）、文件管理全套交互与回收站、后台任务、SMB/WebDAV/FTP(S)、审计日志浏览器/清空/归档、设置拆分子页、依赖只读探测、用户态 Podman 运行时探测、当前用户容器/镜像管理（启停重启删除/日志/镜像删除）及票据链。
 
 尚未实现/已知限制：
 

@@ -30,7 +30,7 @@ sudo apt-get install -y podman-compose
 command -v setpriv
 ```
 
-**install.sh 不安装任何依赖包，也不安装 Podman、Samba、NFS 服务。** 构建需要：
+**install.sh 不安装任何依赖包，也不安装 Podman、Samba 服务。** 构建需要：
 
 ```bash
 sudo apt-get install -y build-essential pkg-config libpam0g-dev clang libclang-dev
@@ -109,7 +109,7 @@ SystemCallErrorNumber=EPERM
 
 > 若未放行上述调用，rootless 容器启动会分别报 `newuidmap: write to uid_map failed: Operation not permitted`、`crun: sethostname: Operation not permitted` 或 `crun: seccomp: Operation not permitted`。
 
-**关键约束**：Helper 执行的 `mount` 必须对宿主机、Core、SMB/NFS 可见。因此**禁止**给 Helper 设置 `PrivateTmp=yes`、`PrivateMounts=yes`、`ProtectSystem=strict`、`ReadWritePaths=` 等会创建私有 mount namespace 的选项。`RestrictAddressFamilies` 必须包含 `AF_NETLINK`，否则 `smbcontrol` 等工具无法枚举接口。
+**关键约束**：Helper 执行的 `mount` 必须对宿主机、Core、SMB 可见。因此**禁止**给 Helper 设置 `PrivateTmp=yes`、`PrivateMounts=yes`、`ProtectSystem=strict`、`ReadWritePaths=` 等会创建私有 mount namespace 的选项。`RestrictAddressFamilies` 必须包含 `AF_NETLINK`，否则 `smbcontrol` 等工具无法枚举接口。
 
 ### Core（nas，非特权）
 
@@ -145,7 +145,6 @@ Core 不持有任何 capability。若要把 `server.bind` 改为 `<1024` 端口�
   - `webdav_enabled` / `ftp_enabled`：Core 进程内服务监听地址；文件 I/O 仍经 Helper。
   - `[server.tls] enabled=true` + `certificate` / `private_key`：为 Core 管理面 HTTPS 与内置 WebDAV / FTP 启用 TLS/FTPS（缺失/不匹配时拒绝启动；非回环 WebDAV/FTP 明文监听会被配置校验拒绝）。自签示例：`openssl req -x509 -newkey rsa:2048 -nodes -keyout server.key -out server.crt -subj "/CN=ovonas.local" -addext "subjectAltName=DNS:ovonas.local,DNS:localhost,IP:127.0.0.1"`，证书/私钥安装为 `0640 root:nas`。
   - `smb_enabled`：Helper 生成 `/etc/samba/ovonas.d/ovonas-shares.conf`，执行 `smbcontrol smbd reload-config`；SMB 密码通过 `smbpasswd` 同步。
-  - `nfs_enabled`：写入 `/etc/exports.d/ovonas.exports`，执行 `exportfs -ra`。
 
 修改配置后：Core 侧配置（如 storage/shares 监听）重启 `ovonas-core`；Helper 侧参数（socket/ticket key/core_uid 等）需要同时重启 `ovonas-helper`。
 
@@ -161,7 +160,7 @@ Core 不持有任何 capability。若要把 `server.bind` 改为 `<1024` 端口�
 ## 文件共享服务
 
 - **SMB**：宿主机安装 Samba；共享增删改后 Helper 生成 include 并 reload；用户密码由 Helper 调用 `smbpasswd -a -s`（stdin）从 ovoNAS 密码同步。
-- **NFS**：宿主机安装 `nfs-kernel-server`；每个共享的 `nfs_clients` 为空格分隔的允许客户端，默认别留 `*`。NFS 使用 `sec=sys`，客户端 UID 映射，`allowed_users/groups` 只作用于 SMB/WebDAV/FTP。
+- **NFS 已移除**：升级后首次启动 Helper 会删除旧版 `/etc/exports.d/ovonas.exports` 并 `exportfs -ra`。
 - **WebDAV/FTP**：Core 进程内服务，认证经 Helper PAM（统一映射 Linux 密码）并限流、审计；删除进入回收站；WebDAV PROPPATCH 死属性持久化；FTP 流式分块；配置证书后启用 HTTPS/FTPS（非回环明文监听会被配置校验拒绝）。
 
 ## 用户态 Podman 容器管理
