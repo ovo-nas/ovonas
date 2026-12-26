@@ -193,6 +193,7 @@ queued ──▶ running ──▶ succeeded
 | 0004 | 共享表（SMB/WebDAV/FTP/NFS 共用） |
 | 0012 | 用户稳定 UUID（个人目录隔离） |
 | 0013 | 简化共享：非 NFS 清空共享级 ACL/guest/子路径（个人目录布局） |
+| 0014 | 文件共享四协议开关（`share_protocols`）与首次从 `config.toml` 导入 |
 | 0005 | NFS 共享扩展 |
 | 0006 | WebDAV 死属性持久化 |
 | 0007 | `storage_alerts`（池离线告警，FK 级联删除，dismissed_at） |
@@ -203,9 +204,10 @@ queued ──▶ running ──▶ succeeded
 
 ## 7. 共享服务
 
-- **SMB**：Helper 生成 `smb.conf` include 片段（工作组成员、只读、`map to guest = Never`、`guest ok = no`、`hide unreadable = yes`），`smbcontrol smbd reload-config` 重载；共享入口固定为存储池根，不再配置共享级 `valid users`/子目录路径，Samba 以登录用户对应的宿主机身份访问，由个人 UUID 目录（0700）与 Linux 文件权限隔离。生成的配置显式禁用宿主默认 `[homes]`、`[printers]`、`[print$]` 与打印共享；`smbpasswd -a -s`（stdin，密码零化）同步 ovoNAS 用户密码到 Samba。
+- **协议开关**：设置 → 文件共享只有 4 个协议开关（SMB / WebDAV / FTP / NFS，持久化在 `share_protocols` 表；首次启动从 `config.toml` 的 `*_enabled` 导入一次）。不再逐条创建共享记录；协议启用后自动暴露所有**在线**存储池（`pools.status = online`）。WebDAV/FTP 由 `share_runtime` 监督任务按开关热启停监听；SMB/NFS 切换时实时调用 Helper 生成/删除配置并重载。NFS 的客户端列表为协议级 `nfs_clients`（必须显式 IP/CIDR，禁止 `*`，默认 `127.0.0.1/32`）。
+- **SMB**：Helper 生成 `smb.conf` include 片段（每在线存储池一个共享，工作组成员、`map to guest = Never`、`guest ok = no`、`hide unreadable = yes`），`smbcontrol smbd reload-config` 重载；Samba 以登录用户对应的宿主机身份访问，由个人 UUID 目录（0700）与 Linux 文件权限隔离。生成的配置显式禁用宿主默认 `[homes]`、`[printers]`、`[print$]` 与打印共享；`smbpasswd -a -s`（stdin，密码零化）同步 ovoNAS 用户密码到 Samba。
 - **NFS**：生成 `/etc/exports.d/ovonas.exports` 并 `exportfs -ra`；只使用显式 `nfs_clients`；`sec=sys`。
-- **WebDAV**：Core 进程内 `dav-server` 自定义 `DavFileSystem` → Helper 文件 RPC；不再按共享 ACL/子路径限制，入口映射到当前用户 UUID 目录；启用 `server.tls` 后自动以 HTTPS 提供（证书缺失/无效拒绝启动明文）；PROPPATCH 死属性持久化到 `webdav_properties` 表；只读共享拒绝写；删除进入回收站。FTP/FTPS 同样移除共享 ACL 与子路径限制，启用 TLS 时强制控制/数据通道 FTPS。
+- **WebDAV**：Core 进程内 `dav-server` 自定义 `DavFileSystem` → Helper 文件 RPC；URL `/<存储池名>/...` 映射到当前用户的 UUID 目录（`/*` 入口按在线存储池自动提供）；启用 `server.tls` 后自动以 HTTPS 提供（证书缺失/无效拒绝启动明文）；PROPPATCH 死属性按用户与池持久化到 `webdav_properties` 表；删除进入回收站。FTP/FTPS 虚拟根列出在线存储池，`/<存储池名>/...` 映射到个人 UUID 目录，启用 TLS 时强制控制/数据通道 FTPS。
 - **FTP/FTPS**：Core 进程内 `libunftp`，自定义认证（Helper PAM + 限流 + 审计）；流式分块读写；启用 TLS 时强制控制与数据通道。
 
 ## 8. 前端结构
