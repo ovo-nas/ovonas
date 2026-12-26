@@ -1007,7 +1007,7 @@ Core 与 Root Helper 之间使用共享 RPC 协议定义，避免两边接口不
 - [x] NFS 管理（exports 片段 + exportfs -ra）。
 - [x] WebDAV（Basic Auth + Helper 文件后端）。
 - [x] FTP（Basic Auth + Helper 文件后端）。
-- [ ] 用户与共享权限映射（基础 allowed_users/groups 已完成，ACL 待补）。
+- [x] 用户与共享权限映射：用户 UUID 独立目录 + 系统权限隔离；共享不再配置共享级 ACL。
 
 ## P4：应用生态
 
@@ -1068,7 +1068,7 @@ Core 与 Root Helper 之间使用共享 RPC 协议定义，避免两边接口不
 | 5 二次认证 | sudo 密码经 Core 转发，Helper 用 PAM `ovonas` 校验并生成一次性授权；NOPASSWD 用户也必须输入密码 |
 | 6 Helper 沙箱 | 任意挂载点，默认宽松；可选严格模式（固定 `pool_root` + 静态 `ReadWritePaths`） |
 | 7 文件并发/回收站 | 路径粒度锁 + `*at` + etag；每池 `.ovonas-trash/<uid>/`，30 天、上限 5%；永久删除需二次认证 |
-| 8 网络配置 | 第一阶段只读；将来 commit-confirm + 120 秒未确认回滚，改管理接口时强制警告 |
+| 8 网络配置 | 已实现 commit-confirm + 120 秒未确认回滚（ADR-0025）；支持 MTU、IPv4/IPv6、网关/多网关、DNS DoT/DoH、性能模式 |
 | 9 Btrfs 容量 | 展示 `btrfs filesystem usage` 原始数据 + 标注"估算"的 profile 预测，副本数不足不显示 |
 | 10 池删除/释放 | 卸载 / 删管理记录 / 销毁三分；清空支持 `wipefs` 签名擦除 + 可选完全清零（高危） |
 | 11 Catalog Schema | 最小 `app.yaml` + `schema_version: 1`，v1 不渲染 `ui:` 表单，未知字段忽略 |

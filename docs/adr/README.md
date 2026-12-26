@@ -42,7 +42,7 @@ ADR 是"为什么当时这么定"的唯一权威来源。
 | [0009](0009-rpc-protocol.md) | Core ↔ Helper RPC 协议 | accepted | 2026-12-09 |
 | [0010](0010-helper-sandbox.md) | Helper 沙箱：默认宽松 + 可选严格模式 | accepted | 2026-12-09 |
 | [0011](0011-file-concurrency-trash.md) | 文件并发控制与回收站 | accepted | 2026-12-09 |
-| [0012](0012-network-readonly.md) | 网络管理：第一阶段只读、将来 commit-confirm | accepted | 2026-12-09 |
+| [0012](0012-network-readonly.md) | 网络管理：第一阶段只读、将来 commit-confirm | superseded | 2026-12-09 |
 | [0013](0013-storage-semantics.md) | 存储语义：Pool、稳定标识、系统盘保护、容量展示 | accepted | 2026-12-09 |
 | [0014](0014-catalog-trust.md) | Catalog 信任模型：GPG 验签、固定 commit、风险预检 | accepted | 2026-12-09 |
 | [0015](0015-backup-and-distribution.md) | 备份恢复、多发行版与双架构发布 | accepted | 2026-12-09 |

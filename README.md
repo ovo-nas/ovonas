@@ -50,7 +50,7 @@
 | 文件管理 | ✅ | 统一根视图、内部位置栏、固定文件夹、拖拽移动、框选、右键菜单、快捷键 |
 | 回收站 | ✅ | 普通删除进回收站；恢复、永久删除、清空；`Ctrl+Z` 撤销普通操作 |
 | 后台任务 | ✅ | SQLite 持久化状态机、并发 worker、目标互斥、SSE 进度、右下角任务提示恢复 |
-| 文件共享 | ✅ | SMB、NFS、WebDAV（PROPPATCH + TLS）、FTP / FTPS；ACL 与用户组 |
+| 文件共享 | ✅ | SMB、NFS、WebDAV（PROPPATCH + HTTPS）、FTP / FTPS；登录用户按系统权限与个人 UUID 目录访问，不再配置共享级用户/组/子目录限制 |
 | 文件并发保护 | ✅ | 路径锁、上传租约、原子写入、流式读写 |
 | 设置页面 | ✅ | 全宽工作区 + 内部分类：关于 / 系统（基础设置、网络接口、系统服务）/ 日志 / 用户 / 存储 |
 | 依赖检查 | ✅ | 只读探测，只给发行版安装提示，不执行包管理器 |
@@ -70,7 +70,7 @@
 - **应用商店边界**：只读取管理员预置的本地 Catalog，校验 Compose 安全子集（禁止特权、host 网络/PID、cap_add、devices、bind mount、build/env_file、变量占位）；不支持 Git 拉取、GPG 验签、变量展开/.env/Override 合并；安装失败不会留下已安装记录。
 - **审计日志归档**：归档的是 SQLite 可查询审计表，导出到服务端固定的 `<database.backup_dir>/audit/`；追加式 JSONL 留痕文件保持只追加，不移动/截断。清空日志会同时写入一条 `audit.clear` 记录。
 - **WebDAV LOCK**：当前为进程内锁，不能跨重启持久化；PROPPATCH 死属性已持久化到 SQLite。
-- **NFS**：使用 `sec=sys`（客户端 UID 映射）；`allowed_users/groups` 不参与 NFS 导出过滤，`nfs_clients` 应显式收紧。
+- **NFS**：使用 `sec=sys`（客户端 UID 映射）；NFS 不做用户/组过滤，`nfs_clients` 必须显式填写 IP/CIDR。
 - **Btrfs**：支持多盘、Data/Metadata profile 与在线添加空闲磁盘扩容；RAID5/6 禁用；设备移除/Balance/替换尚未开放。
 - **Core TLS**：Core 管理面提供内置 HTTPS（`[server.tls]`）；非回环 `server.bind`、WebDAV、FTP 未启用 TLS 时配置校验直接拒绝启动。回环部署可保持 HTTP + 本地 HTTPS 反向代理。
 
@@ -91,7 +91,7 @@ ovonas-core  ──非 root（nas）──
              │  Unix socket 0600，SO_PEERCRED，长度前缀帧
              ▼
 ovonas-helper ──root──
-      ├─ 白名单 RPC（74 个方法，禁止任意 Shell）
+      ├─ 白名单 RPC（77 个方法，禁止任意 Shell）
       ├─ 存储安全复检 / 命令白名单执行
       ├─ openat + *at 文件访问（切换目标 UID/GID）
       ├─ SMB / NFS 配置生成与服务重载
@@ -204,7 +204,7 @@ sudo systemctl status ovonas-core ovonas-helper.socket
 ### 审计与设置
 
 - 审计日志双写 SQLite + JSONL，查询支持结果/类别过滤、分页、总数与详情展开；清空与归档策略修改/立即归档需要管理员二次认证。
-- 设置页采用与文件管理一致的全宽工作区 + 内部分类栏：**关于 / 系统 / 日志 / 用户 / 存储**；系统页提供主机名与会话闲置超时编辑（写回 config.toml 并审计）、网络接口与 systemd 服务只读查看。
+- 设置页采用与文件管理一致的全宽工作区 + 内部分类栏：**关于 / 系统 / 日志 / 用户 / 存储**；系统页提供主机名与会话闲置超时编辑（写回 config.toml 并审计）、网络接口/速率/MTU、IPv4/IPv6 自动或手动、默认/多网关、DNS 与 DoT/DoH、性能模式配置（二次认证 + 120 秒 commit-confirm 自动回滚）与 systemd 服务状态。
 - 依赖检查只做只读探测，明确列出缺失项与建议安装命令，不自动执行包管理器（容器能力探测 Podman / podman-compose / setpriv）。
 - 容器管理采用用户态 Podman：按当前登录用户映射的 Linux 账号以 rootless 身份运行，Helper 通过固定白名单模板与 `setpriv --init-groups` 执行；容器/镜像变更需二次认证票据。
 
@@ -278,10 +278,10 @@ make dev-ui      # 一键启动本机体验实例
 - [x] Core 内置 HTTPS 管理面（`[server.tls]`）；后续：本地 CA 与证书轮换
 - [ ] Btrfs 设备移除、替换与 Balance
 - [ ] 完整备份/恢复与发布物签名分发
-- [x] 系统设置页（基础设置、网络接口、systemd 服务只读状态）；原始配置编辑器仍保持白名单 PATCH
+- [x] 系统设置页（基础设置、网络配置 commit-confirm、systemd 服务状态）；原始配置编辑器仍保持白名单 PATCH
 - [x] 存储池全生命周期、Btrfs 在线扩容、离线自动卸载与主页告警
 - [x] 文件管理、回收站、后台任务、撤销与拖拽固定
-- [x] SMB / NFS / WebDAV / FTP(S) 与 ACL
+- [x] SMB / NFS / WebDAV(HTTPS) / FTP(FTPS)；共享入口固定为池根，登录用户按系统权限与个人 UUID 目录隔离访问
 - [x] 审计日志筛选/分页/清空与设置子页拆分
 
 
@@ -300,7 +300,7 @@ make dev-ui      # 一键启动本机体验实例
 
 ## 安全加固补充（2026-12-19）
 
-根据静态安全审查已完成优先修复：二次认证强制绑定当前会话用户且 Helper 未映射直接 fail-closed（含限流键归一化）；首次安装令牌（root `0600` `/var/lib/ovonas/setup-token`）；挂载点/池根目录逐级 `openat(O_NOFOLLOW|O_DIRECTORY)` 与 fd `fchown/fchmod`；回收站元数据 `O_NONBLOCK` + 仅普通文件 + 8 KiB 上限并在切换身份后读取；NFS 默认拒绝并要求明确客户端/CIDR（禁止 `*`、不支持按用户组过滤）；Helper 文件权限只采用 NSS 组不信任 Core GID；SMB 空授权列表默认拒绝而非全开放；分区目标补充父盘/其他分区占用校验；空设备列表文件系统 UUID 校验 fail-closed；文件转移任务要求 FileRead+FileWrite 且核对所有者；任务列表/详情/SSE 对非管理员按 owner 过滤；文件传输会话绑定 `user_id`、按用户 16 并发上限并把 I/O 移出全局会话锁；设置写回默认禁用本地回退；禁止接管既有 Linux 账号/复用既有 GID；CLI 会话文件安全打开/原子替换；Web 静态安装拒绝符号链接并先清理旧文件；PAM 模板改为最小 `pam_unix` 栈；CSP/nosniff/X-Frame-Options/Referrer-Policy；WebDAV SQL LIKE 转义与站点外链协议校验；Helper 身份映射临时文件创建即 0600。
+根据静态安全审查已完成优先修复：二次认证强制绑定当前会话用户且 Helper 未映射直接 fail-closed（含限流键归一化）；首次安装令牌（root `0600` `/var/lib/ovonas/setup-token`）；挂载点/池根目录逐级 `openat(O_NOFOLLOW|O_DIRECTORY)` 与 fd `fchown/fchmod`；回收站元数据 `O_NONBLOCK` + 仅普通文件 + 8 KiB 上限并在切换身份后读取；NFS 默认拒绝并要求明确客户端/CIDR（禁止 `*`、不支持按用户组过滤）；Helper 文件权限只采用 NSS 组不信任 Core GID；WebDAV/FTP/SMB 共享统一按系统权限与个人 UUID 目录隔离（不再配置共享级 ACL）；分区目标补充父盘/其他分区占用校验；空设备列表文件系统 UUID 校验 fail-closed；文件转移任务要求 FileRead+FileWrite 且核对所有者；任务列表/详情/SSE 对非管理员按 owner 过滤；文件传输会话绑定 `user_id`、按用户 16 并发上限并把 I/O 移出全局会话锁；设置写回默认禁用本地回退；禁止接管既有 Linux 账号/复用既有 GID；CLI 会话文件安全打开/原子替换；Web 静态安装拒绝符号链接并先清理旧文件；PAM 模板改为最小 `pam_unix` 栈；CSP/nosniff/X-Frame-Options/Referrer-Policy；WebDAV SQL LIKE 转义与站点外链协议校验；Helper 身份映射临时文件创建即 0600。
 
 残余项已继续收敛：Core 管理面内置 TLS（`[server.tls]`），非回环 `server.bind`、WebDAV、FTP 在未启用 TLS 时配置校验直接拒绝；审计 JSONL 改为 `root:nas 0620` + `chattr +a` 只追加，Core 清空只删可查询表不再截断 JSONL；票据已消费 nonce 持久化到 root `0600` `helper-ticket.consumed`（Helper 重启后仍防重放）；CLI 会话文件、dev-ui 随机临时目录/随机密码、批量删除预检+两阶段暂存（校验/重命名失败可回滚）均已修复。
 

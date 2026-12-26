@@ -30,7 +30,7 @@ ovoNAS 是 Linux 上的非侵入式 NAS 管理平面：
                                                               ▼
                                                ┌─────────────────────────────┐
                                                │ ovonas-helper (root)        │
-                                               │ - 74 个白名单 RPC            │
+                                               │ - 77 个白名单 RPC            │
                                                │ - 存储安全复检/白名单命令    │
                                                │ - 文件 openat 访问           │
                                                │ - SMB/NFS 配置重载           │
@@ -132,7 +132,10 @@ queued ──▶ running ──▶ succeeded
 - 启动时加载/生成票据 HMAC key（0600）；Core 无法读取。
 - Helper 独立性：不依赖 Core，所有目标路径、设备、挂载与文件身份由 Helper 独立计算/校验。
 
-### 5.2 RPC 白名单（74 个）
+### 5.2 RPC 白名单（77 个）
+
+- 网络配置：`network_configure`（绑定完整配置摘要的 `network.manage` 票据，Helper 重新校验并快照受管文件）、`network_confirm`、`network_rollback`。`GET /api/v1/network` 返回接口状态/速率/双工/MTU、IPv4/IPv6 地址、全部网关、DNS 加密状态与可编辑配置；`PUT /api/v1/network/config` 写入 `00-ovonas-<iface>.network`、`50-ovonas.conf`、`90-ovonas-network-performance.conf` 与 `/etc/ovonas/network.json`，120 秒内未确认自动恢复快照并重载 networkd/resolved/sysctl。DoH 模式由 Helper 将 resolved 上游指向 `127.0.0.1:5353`，Core 轮询配置热启停固定提供方（Cloudflare/Google/Quad9）的 HTTPS DNS 代理。
+
 
 | 类别 | 方法 |
 |---|---|
@@ -171,7 +174,7 @@ queued ──▶ running ──▶ succeeded
 
 - 设备标识只接受 `/dev/disk/by-id/...` / `by-partuuid` / `by-uuid` 稳定路径；`/dev/sdX` 只能展示不能作为授权目标。
 - 系统盘保护：根、`/boot`、`/efi`、swap、内核 `root=`、`fstab`、LVM/LUKS/DM 依赖链独立判定；软/硬锁。
-- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`chpasswd`（无参数，stdin 传入，密码零化）、`useradd`/`usermod`/`userdel`/`groupadd`/`groupmod`/`groupdel`（严格固定模板，拒绝 `-r`/shell/任意参数）、`exportfs`、`podman`（仅固定版本/rootless 探针/镜像/日志/启停重启删除/rmi 模板）、`podman-compose`（仅 `--version` 与固定 `-p <项目> -f compose.yaml <up -d|start|stop|restart|down>` 模板）、`sfdisk`、内部 `ovonas-zerofill`。
+- 命令白名单：`mkfs.ext4`、`mkfs.btrfs`、`mount`、`umount`、`btrfs`、`wipefs`、`blkid`、`findmnt`、`smartctl`、`e2fsck`、`smbcontrol`、`smbpasswd`、`networkctl`（仅 `reload` / `reconfigure <接口>`）、`resolvectl`（仅 `flush-caches`）、`systemctl`（仅 `restart systemd-resolved.service`）、`sysctl`（仅 `-p /etc/sysctl.d/90-ovonas-network-performance.conf`）、`chpasswd`（无参数，stdin 传入，密码零化）、`useradd`/`usermod`/`userdel`/`groupadd`/`groupmod`/`groupdel`（严格固定模板，拒绝 `-r`/shell/任意参数）、`exportfs`、`podman`（仅固定版本/rootless 探针/镜像/日志/启停重启删除/rmi 模板）、`podman-compose`（仅 `--version` 与固定 `-p <项目> -f compose.yaml <up -d|start|stop|restart|down>` 模板）、`sfdisk`、内部 `ovonas-zerofill`。
 - Btrfs 多设备 UUID 解析：同时扫描 `/dev/disk/by-uuid` 与 `/sys/fs/btrfs/<uuid>/devices/<kernel>`，保证任意成员作为挂载源都能匹配。
 - 池根目录属主：创建/导入成功后按任务发起者宿主 UID/GID 设置挂载点属主；权限为 `1777`（sticky），让所有映射用户可创建自己的顶层条目且不能删除/改名他人条目。
 - 用户目录隔离：`users.uuid` 为稳定用户 UUID（迁移 0012 生成）；Helper 收到 `FileIdentity.user_uuid` 后自动把文件操作限制在 `<pool>/<uuid>/`（首次写入按 0700 创建、属主必须匹配当前 UID），文件管理/WebDAV/FTP 均只看到该用户目录内的内容；回收站按 UID 隔离且元数据保存逻辑路径。
@@ -188,6 +191,8 @@ queued ──▶ running ──▶ succeeded
 | 0002 | 用户/组/组成员/宿主 UID 映射相关表 |
 | 0003 | `pools`、`pool_members`、任务 cancel 标记 |
 | 0004 | 共享表（SMB/WebDAV/FTP/NFS 共用） |
+| 0012 | 用户稳定 UUID（个人目录隔离） |
+| 0013 | 简化共享：非 NFS 清空共享级 ACL/guest/子路径（个人目录布局） |
 | 0005 | NFS 共享扩展 |
 | 0006 | WebDAV 死属性持久化 |
 | 0007 | `storage_alerts`（池离线告警，FK 级联删除，dismissed_at） |
@@ -198,9 +203,9 @@ queued ──▶ running ──▶ succeeded
 
 ## 7. 共享服务
 
-- **SMB**：Helper 生成 `smb.conf` include 片段（工作组成员、只读、guest、allowed users/groups → `valid users`），`smbcontrol smbd reload-config` 重载；生成的配置会显式禁用宿主默认 `[homes]`、`[printers]`、`[print$]` 与打印共享（`load printers = no`），只暴露 ovoNAS 管理的共享；`smbpasswd -a -s`（stdin，密码零化）同步 ovoNAS 用户密码到 Samba。
+- **SMB**：Helper 生成 `smb.conf` include 片段（工作组成员、只读、`map to guest = Never`、`guest ok = no`、`hide unreadable = yes`），`smbcontrol smbd reload-config` 重载；共享入口固定为存储池根，不再配置共享级 `valid users`/子目录路径，Samba 以登录用户对应的宿主机身份访问，由个人 UUID 目录（0700）与 Linux 文件权限隔离。生成的配置显式禁用宿主默认 `[homes]`、`[printers]`、`[print$]` 与打印共享；`smbpasswd -a -s`（stdin，密码零化）同步 ovoNAS 用户密码到 Samba。
 - **NFS**：生成 `/etc/exports.d/ovonas.exports` 并 `exportfs -ra`；只使用显式 `nfs_clients`；`sec=sys`。
-- **WebDAV**：Core 进程内 `dav-server` 自定义 `DavFileSystem` → Helper 文件 RPC；可选 `tokio-rustls` TLS；PROPPATCH 死属性持久化到 `webdav_properties` 表；只读共享拒绝写；删除进入回收站。
+- **WebDAV**：Core 进程内 `dav-server` 自定义 `DavFileSystem` → Helper 文件 RPC；不再按共享 ACL/子路径限制，入口映射到当前用户 UUID 目录；启用 `server.tls` 后自动以 HTTPS 提供（证书缺失/无效拒绝启动明文）；PROPPATCH 死属性持久化到 `webdav_properties` 表；只读共享拒绝写；删除进入回收站。FTP/FTPS 同样移除共享 ACL 与子路径限制，启用 TLS 时强制控制/数据通道 FTPS。
 - **FTP/FTPS**：Core 进程内 `libunftp`，自定义认证（Helper PAM + 限流 + 审计）；流式分块读写；启用 TLS 时强制控制与数据通道。
 
 ## 8. 前端结构
@@ -235,7 +240,7 @@ queued ──▶ running ──▶ succeeded
 - WebDAV LOCK 为进程内 FakeLs，不跨进程/重启持久化。
 - Btrfs 设备移除/替换/Balance 未开放；RAID5/6 禁用。
 - Core 管理面已内置 HTTPS（`[server.tls]`）；本地 CA/证书轮换仍待补。
-- 网络管理只读；无完整备份/恢复/发布分发 CLI 闭环。
+- 网络配置已支持 commit-confirm 写操作（systemd-networkd/resolved/sysctl；120 秒未确认自动回滚；DoH 由 Core 本地回环代理转发）；无完整备份/恢复/发布分发 CLI 闭环。
 - `IdentityRemove` 无独立票据（仅影响对应映射，使访问 fail-closed）。
 
 - 文件管理路由与展示：`#/files?pool=<id>&path=<folder...>` 中只有在 `path` 非空时才会使用 `pool` 进入文件夹视图；`pool` 加空路径会归一化为统一根。统一根只聚合各存储池根目录下的文件夹（过滤文件），上传入口仅在文件夹内显示；`FileWorkspace` 不再提供按存储池挂载的侧栏入口。

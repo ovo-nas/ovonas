@@ -1,6 +1,7 @@
 # ADR-0012：网络管理第一阶段只读
 
-- 状态（Status）：accepted
+- 状态（Status）：superseded by [ADR-0025](0025-network-commit-confirm.md)
+- 备注：2026-12-26 已按本文的 commit-confirm 设计实现网络写操作。
 - 日期（Date）：2026-12-09
 - 相关：`ovonas.md` §6.4、§19-8
 
