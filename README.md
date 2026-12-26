@@ -204,7 +204,7 @@ sudo systemctl status ovonas-core ovonas-helper.socket
 ### 审计与设置
 
 - 审计日志双写 SQLite + JSONL，查询支持结果/类别过滤、分页、总数与详情展开；清空与归档策略修改/立即归档需要管理员二次认证。
-- 设置页采用与文件管理一致的全宽工作区 + 内部分类栏：**关于 / 系统 / 日志 / 用户 / 存储**；系统页提供主机名与会话闲置超时编辑（写回 config.toml 并审计）、网络接口/速率/MTU、IPv4/IPv6 自动或手动、默认/多网关、DNS 与 DoT/DoH、性能模式配置（二次认证 + 120 秒 commit-confirm 自动回滚）与 systemd 服务状态。
+- 设置页采用与文件管理一致的全宽工作区 + 内部分类栏：**关于 / 系统 / 日志 / 用户 / 文件共享 / 存储**；系统页提供主机名与会话闲置超时编辑（写回 config.toml 并审计）、网络接口/速率/MTU、IPv4/IPv6 自动或手动、默认/多网关、DNS 与 DoT/DoH、性能模式配置（二次认证 + 120 秒 commit-confirm 自动回滚）与 systemd 服务状态。
 - 依赖检查只做只读探测，明确列出缺失项与建议安装命令，不自动执行包管理器（容器能力探测 Podman / podman-compose / setpriv）。
 - 容器管理采用用户态 Podman：按当前登录用户映射的 Linux 账号以 rootless 身份运行，Helper 通过固定白名单模板与 `setpriv --init-groups` 执行；容器/镜像变更需二次认证票据。
 
